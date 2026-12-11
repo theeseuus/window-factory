@@ -24,9 +24,30 @@ final class ApplicationsWindow: NSObject,NSTableViewDataSource,NSTableViewDelega
     let search=NSSearchField(),table=NSTableView()
     private let launcher: ApplicationLauncher
     private let preferences: FactoryPreferences
-    private var apps: [ApplicationEntry]=[],filtered: [ApplicationEntry]=[]
+    private enum Result {
+        case app(ApplicationEntry), chooseLayout, layout(Recipe)
+
+        var title: String {
+            switch self {
+            case .app(let entry): return entry.name
+            case .chooseLayout: return "Establish Layout…"
+            case .layout(let recipe): return recipe.name
+            }
+        }
+    }
+
+    private let store: LayoutStore
+    private let establishHere: (Recipe, NSScreen?) throws -> Void
+    private var apps: [ApplicationEntry] = []
+    private var filtered: [Result] = []
+    // The previous query is also the breadcrumb back to application search.
+    private var previousAppQuery: String?
+    private let message = NSTextField(wrappingLabelWithString: "")
     private var monitor: Any?
-    init(launcher: ApplicationLauncher, preferences: FactoryPreferences) {
+    init(launcher: ApplicationLauncher, preferences: FactoryPreferences, store: LayoutStore,
+         establishHere: @escaping (Recipe, NSScreen?) throws -> Void) {
+        self.store = store
+        self.establishHere = establishHere
         self.preferences=preferences
         self.launcher=launcher
         window=NSWindow(contentRect:NSRect(x:0,y:0,width:560,height:420),styleMask:[.titled,.closable,.resizable],backing:.buffered,defer:false)
@@ -35,15 +56,16 @@ final class ApplicationsWindow: NSObject,NSTableViewDataSource,NSTableViewDelega
         let column=NSTableColumn(identifier:NSUserInterfaceItemIdentifier("app"));table.addTableColumn(column);table.headerView=nil;table.rowHeight=42;table.dataSource=self;table.delegate=self
         table.target=self;table.doubleAction=#selector(openSelected)
         let scroll=NSScrollView();scroll.documentView=table;scroll.hasVerticalScroller=true
-        let stack=NSStackView(views:[search,scroll]);stack.orientation = .vertical;stack.spacing=12;stack.translatesAutoresizingMaskIntoConstraints=false
+        message.textColor = .secondaryLabelColor; message.isHidden = true
+        let stack=NSStackView(views:[search,message,scroll]);stack.orientation = .vertical;stack.spacing=12;stack.translatesAutoresizingMaskIntoConstraints=false
         window.contentView!.addSubview(stack)
         NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo:window.contentView!.leadingAnchor,constant:16),stack.trailingAnchor.constraint(equalTo:window.contentView!.trailingAnchor,constant:-16),stack.topAnchor.constraint(equalTo:window.contentView!.topAnchor,constant:16),stack.bottomAnchor.constraint(equalTo:window.contentView!.bottomAnchor,constant:-16),search.widthAnchor.constraint(equalTo:stack.widthAnchor),scroll.widthAnchor.constraint(equalTo:stack.widthAnchor)])
         monitor=NSEvent.addLocalMonitorForEvents(matching:.keyDown){[weak self] event in
             let handled=MainActor.assumeIsolated { ()->Bool in
                 guard let self,event.window===self.window else{return false}
                 switch event.keyCode {
-                case 53:self.window.close();return true
-                case 36,76:self.openSelected();return true
+                case 53:self.goBackOrClose();return true
+                case 36,76:if !event.isARepeat { self.openSelected() };return true
                 case 125,126:
                     if !self.filtered.isEmpty{let next=max(0,min(self.filtered.count-1,self.table.selectedRow+(event.keyCode==125 ? 1 : -1)));self.table.selectRowIndexes(IndexSet(integer:next),byExtendingSelection:false);self.table.scrollRowToVisible(next)};return true
                 default:return false
@@ -66,20 +88,99 @@ final class ApplicationsWindow: NSObject,NSTableViewDataSource,NSTableViewDelega
         for entry in extra where !entry.isSearch{found[entry.bundleID]=entry}
         return found.values.sorted{$0.name.localizedStandardCompare($1.name) == .orderedAscending}
     }
-    func reload(){let query=search.stringValue.trimmingCharacters(in:.whitespacesAndNewlines);filtered=apps.filter{query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)};table.reloadData();if !filtered.isEmpty{table.selectRowIndexes(IndexSet(integer:0),byExtendingSelection:false)}}
+    private func setMessage(_ text: String) {
+        message.stringValue = text
+        message.isHidden = text.isEmpty
+    }
+    func reload() {
+        let query = search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        var initialRow = 0
+        if previousAppQuery != nil {
+            filtered = LibraryPresentation.ordered(Array(store.catalog.recipes.values),
+                savedOrder: preferences.layoutOrder, query: query).map(Result.layout)
+            setMessage(filtered.isEmpty ? (store.catalog.recipes.isEmpty ? "No saved layouts." : "No matching layouts.") : "")
+        } else {
+            filtered = apps.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }.map(Result.app)
+            let command = Result.chooseLayout
+            if query.isEmpty || command.title.localizedCaseInsensitiveContains(query) {
+                if query.isEmpty {
+                    // Keep the command visible and Return on the first app by default.
+                    initialRow = filtered.isEmpty ? 0 : 1
+                    filtered.insert(command, at: 0)
+                } else if query.count >= 3 && command.title.localizedLowercase.hasPrefix(query.localizedLowercase) {
+                    filtered.insert(command, at: 0)
+                } else {
+                    filtered.append(command)
+                }
+            }
+            setMessage("")
+        }
+        table.reloadData()
+        if !filtered.isEmpty {
+            table.selectRowIndexes(IndexSet(integer: initialRow), byExtendingSelection: false)
+            table.scrollRowToVisible(initialRow)
+        }
+    }
+    private func updateSearch(_ query: String) {
+        let choosingLayout = previousAppQuery != nil
+        window.title = choosingLayout ? "Establish Layout Here" : "Window Factory Applications"
+        search.placeholderString = choosingLayout ? "Search saved layouts" : "Search applications"
+        search.stringValue = query
+        reload()
+        window.makeFirstResponder(search)
+    }
+    func goBackOrClose() {
+        if let previousAppQuery {
+            self.previousAppQuery = nil
+            updateSearch(previousAppQuery)
+        } else {
+            window.close()
+        }
+    }
     func applyPreferences() { window.level = preferences.keepLibraryOnTop ? .floating : .normal }
-    func show(){applyPreferences();apps=Self.inventory(extra:launcher.entries);search.stringValue="";reload();window.center();window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true);window.makeFirstResponder(search)}
+    func show() {
+        applyPreferences()
+        apps = Self.inventory(extra: launcher.entries)
+        previousAppQuery = nil
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        updateSearch("")
+    }
     func controlTextDidChange(_ obj: Notification){reload()}
     func numberOfRows(in tableView: NSTableView)->Int{filtered.count}
     func tableView(_ tableView: NSTableView,viewFor column: NSTableColumn?,row: Int)->NSView? {
-        let entry=filtered[row],cell=NSTableCellView(),icon=NSImageView(),title=NSTextField(labelWithString:entry.name)
-        if let url=launcher.resolvedURL(entry){icon.image=NSWorkspace.shared.icon(forFile:url.path)}
+        let result = filtered[row], cell = NSTableCellView(), icon = NSImageView(), title = NSTextField(labelWithString: result.title)
+        switch result {
+        case .app(let entry):
+            if let url = launcher.resolvedURL(entry) { icon.image = NSWorkspace.shared.icon(forFile: url.path) }
+        case .chooseLayout, .layout:
+            icon.image = NSImage(systemSymbolName: "rectangle.split.3x1", accessibilityDescription: nil)
+        }
         title.lineBreakMode = .byTruncatingTail;cell.textField=title
         for view in [icon,title]{view.translatesAutoresizingMaskIntoConstraints=false;cell.addSubview(view)}
         NSLayoutConstraint.activate([icon.leadingAnchor.constraint(equalTo:cell.leadingAnchor,constant:6),icon.centerYAnchor.constraint(equalTo:cell.centerYAnchor),icon.widthAnchor.constraint(equalToConstant:28),icon.heightAnchor.constraint(equalToConstant:28),title.leadingAnchor.constraint(equalTo:icon.trailingAnchor,constant:10),title.trailingAnchor.constraint(equalTo:cell.trailingAnchor,constant:-8),title.centerYAnchor.constraint(equalTo:cell.centerYAnchor)])
         return cell
     }
-    @objc func openSelected(){guard filtered.indices.contains(table.selectedRow) else{return};let entry=filtered[table.selectedRow];window.close();launcher.launch(entry)}
+    @objc func openSelected() {
+        guard filtered.indices.contains(table.selectedRow) else { return }
+        switch filtered[table.selectedRow] {
+        case .app(let entry):
+            window.close()
+            launcher.launch(entry)
+        case .chooseLayout:
+            previousAppQuery = search.stringValue
+            updateSearch("")
+        case .layout(let recipe):
+            do {
+                try establishHere(recipe, window.screen)
+                window.close()
+            } catch {
+                reload()
+                setMessage(error.localizedDescription)
+            }
+        }
+    }
     func showError(_ message: String){let alert=NSAlert();alert.messageText="Application could not open";alert.informativeText=message;alert.runModal()}
     func stop(){if let monitor{NSEvent.removeMonitor(monitor)};monitor=nil}
 }

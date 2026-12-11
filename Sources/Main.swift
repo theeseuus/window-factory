@@ -90,8 +90,12 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
             settings?.onShortcuts = { [weak self] in self?.showShortcuts(nil) }
             library?.onSettings = { [weak self] in self?.showSettings(nil) }
             settings?.changed = { [weak self] in self?.library?.applyPreferences() }
-            if !preview {
-                let search = ApplicationsWindow(launcher:appLauncher,preferences:preferences);applicationSearch=search
+            if !preview, let layoutLibrary = library {
+                let search = ApplicationsWindow(launcher: appLauncher, preferences: preferences, store: store) { [weak self] recipe, screen in
+                    guard self?.agent?.extraBusy() != true else { throw FactoryError("Finish the current Window Factory operation first.") }
+                    try layoutLibrary.establishFromSearch(recipe, on: screen)
+                }
+                applicationSearch = search
                 appLauncher.searchRequested = { [weak self] in self?.toggleApplications() }
                 appLauncher.launchFailed = { [weak search] in search?.showError($0) }
                 appLauncher.blocked = { [weak self] in self?.library?.task != nil || self?.library?.frozen != nil || NSApp.modalWindow != nil }

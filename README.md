@@ -1,7 +1,7 @@
 # Window Factory
 
-Version: 1.7
-Updated: 2026-11-01
+Version: 1.8
+Updated: 2026-12-11
 
 <img src="Resources/WindowFactory.icon/Assets/WindowFactory.png" width="128" alt="Window Factory sculpted blue app icon">
 
@@ -17,7 +17,7 @@ Spaces. Built with Swift, AppKit and a small Objective-C system bridge.
 - Move a window to an adjacent Space and follow it, with frame/focus checks.
 - Enable binary-tree tiling on the current desktop, resize splits, float/rejoin
   windows and restore their previous positions.
-- Configure app-launch shortcuts and search applications separately from layouts.
+- Search applications or choose **Establish Layout…** to apply a saved desktop setup.
 - Use an optional same-user JSON CLI through the running app.
 - Save improvements for later or send directly to a configured Codex project chat,
   with reusable connection setup, CLI parity, delivery receipts and outcome notes.

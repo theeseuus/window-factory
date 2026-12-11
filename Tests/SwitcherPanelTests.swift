@@ -321,7 +321,32 @@ import AppKit
         try PropertyListSerialization.data(fromPropertyList:appInfo,format:.xml,options:0).write(to:appURL.appendingPathComponent("Contents/Info.plist"))
         let appKeys = KeybindingStore(defaults:appDefaults)
         let apps = ApplicationLauncher(defaults:appDefaults,shortcuts:appKeys,live:false)
-        let applicationUI = ApplicationsWindow(launcher:apps,preferences:dockPreferences)
+        var establishedFromSearch: [Recipe] = []
+        let applicationUI = ApplicationsWindow(launcher: apps, preferences: dockPreferences, store: settingsStore) { recipe, _ in
+            establishedFromSearch.append(recipe)
+        }
+        applicationUI.search.stringValue = "est"
+        applicationUI.reload()
+        applicationUI.openSelected()
+        check(applicationUI.window.title == "Establish Layout Here" && applicationUI.table.numberOfRows == keyboardRecipes.count && establishedFromSearch.isEmpty, "opening Establish selects among saved layouts without running one")
+        applicationUI.search.stringValue = "does not match"
+        applicationUI.reload()
+        applicationUI.openSelected()
+        check(establishedFromSearch.isEmpty && applicationUI.table.numberOfRows == 0, "no matches cannot trigger placement")
+        applicationUI.goBackOrClose()
+        check(applicationUI.search.stringValue == "est" && applicationUI.window.title == "Window Factory Applications", "Escape returns to the original search")
+        applicationUI.openSelected()
+        applicationUI.search.stringValue = "B"
+        applicationUI.reload()
+        applicationUI.openSelected()
+        check(establishedFromSearch == [keyboardRecipes[1]], "Return hands off the selected recipe exactly once")
+        do {
+            var stale = keyboardRecipes[1]; stale.capturedAt = "previous"
+            try layoutUI.establishFromSearch(stale, on: nil)
+            check(false, "stale launcher selection must fail")
+        } catch {
+            check(error.localizedDescription.contains("layout has changed") && layoutUI.task == nil, "a replaced selection cannot establish a different layout")
+        }
         defer { applicationUI.stop() }
         let improvementUI = ImprovementsWindow(store:ImprovementStore(url:appRoot.appendingPathComponent("improvements.json"),version:"test",build:"64"),preferences:dockPreferences)
         for floating in [false,true,false] {

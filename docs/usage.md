@@ -1,6 +1,6 @@
 # Usage and shortcuts
 
-Version: 1.10
+Version: 1.11
 Updated: 2026-12-11
 
 The library captures app identities and normalized window geometry. It does not
@@ -37,7 +37,10 @@ Applications search, app launching, New Codex Window and Tiling controls have
 configurable optional bindings. Personal assigned bindings are not universal
 defaults; use the live Keyboard Shortcuts window to see the actual configuration.
 Applications Search can use Command+Space if the shortcut is free. Set it in
-Settings → Applications on the Applications Search row.
+Settings → Applications on the Applications Search row. Type `est` and press
+Return to choose **Establish Layout…**, then search your saved layouts and press
+Return to establish the selected layout on the search window’s desktop. Escape
+returns to the app results. The library shows progress, Cancel and the result.
 F1–F20 can be recorded on their own or with Shift (for example F13 to open an
 app and Shift+F13 for a separate command). Other keys require Control, Option or
 Command. These use the same clash checks; an existing Raycast/system assignment

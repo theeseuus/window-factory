@@ -328,8 +328,32 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     @objc func establishLayout() { apply(establish:true) }
     func apply(establish: Bool) {
         guard !preview, task == nil, frozen == nil, let recipe = selected else { return }
+        do {
+            try apply(recipe, establish: establish, on: context())
+        } catch {
+            status.stringValue = error.localizedDescription
+            updateButtons()
+        }
+    }
+    func establishFromSearch(_ recipe: Recipe, on screen: NSScreen?) throws {
+        guard !preview, task == nil, frozen == nil, window.attachedSheet == nil, NSApp.modalWindow == nil else {
+            throw FactoryError("Finish the current Window Factory operation first.")
+        }
+        guard store.catalog.recipes[recipe.name] == recipe else {
+            throw FactoryError("This layout has changed. Select it again.")
+        }
+        guard let screen else { throw FactoryError("No screen available.") }
+        let target = try Context(screen: screen)
+        try coordinator.services.requireAccess()
+        search.stringValue = ""
+        reload(select: recipe.name)
+        show()
+        try apply(recipe, establish: true, on: target)
+    }
+    private func apply(_ recipe: Recipe, establish: Bool, on target: Context) throws {
+        try target.check()
         run(establish ? "ESTABLISHING…" : "RESTORING…") { [self] in
-            let report = try await coordinator.apply(recipe,establish:establish,context:context()) { [weak self] in self?.status.stringValue = $0 }
+            let report = try await coordinator.apply(recipe, establish: establish, context: target) { [weak self] in self?.status.stringValue = $0 }
             lastReceipt = report; status.stringValue = report.summary
         }
     }
