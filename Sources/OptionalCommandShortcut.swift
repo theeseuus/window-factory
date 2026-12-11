@@ -39,7 +39,7 @@ final class OptionalCommandShortcut {
   let command: OptionalCommand
   var definition: ShortcutDefinition { command.definition }
   private let defaults: UserDefaults, store: KeybindingStore
-  private let others: () -> [(String, ShortcutChord)]
+  private let others: () -> [ShortcutAssignment]
   private let live: Bool
   private var ownerEnabled = false
   private(set) var chord: ShortcutChord?
@@ -47,11 +47,11 @@ final class OptionalCommandShortcut {
   private(set) var error: String?
   var action: (() -> Void)?
   var changed: (() -> Void)?
-  var reserved: [(String, ShortcutChord)] { chord.map { [(definition.title, $0)] } ?? [] }
+  var reserved: [ShortcutAssignment] { chord.map { [ShortcutAssignment(title: definition.title, chord: $0)] } ?? [] }
   init(
     command: OptionalCommand = .newCodexWindow, defaults: UserDefaults = .standard,
     store: KeybindingStore, live: Bool = true,
-    others: @escaping () -> [(String, ShortcutChord)]
+    others: @escaping () -> [ShortcutAssignment]
   ) {
     self.command = command
     self.defaults = defaults
@@ -75,7 +75,7 @@ final class OptionalCommandShortcut {
   private func validate(_ chord: ShortcutChord) throws {
     try ShortcutValidation.validateLocalCommand(chord)
     try ShortcutValidation.validate(
-      store.overrides, additional: others() + [(definition.title, chord)])
+      store.overrides, additional: others() + [ShortcutAssignment(title: definition.title, chord: chord)])
   }
   private func register(_ chord: ShortcutChord?, enabled: Bool) throws {
     if live {

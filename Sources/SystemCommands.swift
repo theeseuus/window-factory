@@ -101,8 +101,8 @@ final class SystemCommands: NSObject {
     var changed: (() -> Void)?
     var failed: ((String) -> Void)?
     var blocked: () -> Bool = { false }
-    var reserved: [(String,ShortcutChord)] { shortcuts.flatMap(\.reserved) }
-    init(preferences: FactoryPreferences,store: KeybindingStore,defaults: UserDefaults = .standard,backend: SystemCommandBackend = .live,live: Bool = true,others: @escaping () -> [(String,ShortcutChord)]) {
+    var reserved: [ShortcutAssignment] { shortcuts.flatMap(\.reserved) }
+    init(preferences: FactoryPreferences,store: KeybindingStore,defaults: UserDefaults = .standard,backend: SystemCommandBackend = .live,live: Bool = true,others: @escaping () -> [ShortcutAssignment]) {
         self.preferences=preferences;self.backend=backend;super.init()
         for command in OptionalCommand.allCases where command.definition.group == .system {
             let key=OptionalCommandShortcut(command:command,defaults:defaults,store:store,live:live,others:{[weak self] in others()+(self?.shortcuts.filter{$0.command != command}.flatMap(\.reserved) ?? [])})

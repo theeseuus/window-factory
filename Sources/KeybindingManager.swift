@@ -3,7 +3,7 @@ import AppKit
 @MainActor
 final class KeybindingManager {
     let store: KeybindingStore
-    var additionalShortcuts: ()->[(String,ShortcutChord)] = { [] }
+    var additionalShortcuts: ()->[ShortcutAssignment] = { [] }
     var changed: (() -> Void)?
     var recoverRegistrations: (() -> Void)?
     init(store: KeybindingStore) { self.store = store }

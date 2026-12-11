@@ -250,9 +250,9 @@ import AppKit
         let bareF13 = ShortcutChord(key:105,modifiers:0,name:"F13")
         let shiftedF13 = ShortcutChord(key:105,modifiers:ShortcutChord.shift,name:"F13")
         check(bareF13.label == "F13" && shiftedF13.label == "⇧ F13","function-key captions have no stray leading space")
-        try ShortcutValidation.validate([library.id:bareF13],additional:[("New window",shiftedF13)])
+        try ShortcutValidation.validate([library.id:bareF13],additional:[ShortcutAssignment(title:"New window",chord:shiftedF13)])
         do {
-            try ShortcutValidation.validate([library.id:bareF13],additional:[("App launch",bareF13)])
+            try ShortcutValidation.validate([library.id:bareF13],additional:[ShortcutAssignment(title:"App launch",chord:bareF13)])
             check(false,"function-key collision must fail")
         } catch { check(true,"function-key collisions share existing validation") }
 
@@ -345,6 +345,18 @@ import AppKit
         check(appDefaults.data(forKey:"applicationLaunchers.v1") == savedApps && apps.entries.first{$0.id==fixtureID}!.shortcut == rexChord,"rejected app binding preserves old configuration")
         let fixedManager = KeybindingManager(store:appKeys);fixedManager.additionalShortcuts = {apps.reservedShortcuts}
         do {try fixedManager.set(rexChord,for:nextSize);check(false,"fixed command must reject app clash")}catch{check(true,"window-command editor rejects app-binding collisions before OS changes")}
+        let commandSpace = ShortcutChord(key:49,modifiers:ShortcutChord.command,name:"Space")
+        let searchID = apps.entries.first(where: \.isSearch)!.id
+        do {try apps.setShortcut(commandSpace,id:fixtureID);check(false,"ordinary launch must reject Command-Space")} catch {check(true,"Command-Space is specific to Applications Search")}
+        try apps.setShortcut(commandSpace,id:searchID)
+        try apps.setEnabled(true,id:searchID)
+        let reloadedApps = ApplicationLauncher(defaults:appDefaults,shortcuts:appKeys,live:false)
+        check(reloadedApps.entries.first(where: \.isSearch)?.shortcut == commandSpace && reloadedApps.loadError == nil,"search Command-Space survives reload")
+        try ShortcutValidation.validate(appKeys.overrides,additional:apps.reservedShortcuts)
+        for reserved in [ShortcutChord(key:48,modifiers:ShortcutChord.command,name:"Tab"),
+                         ShortcutChord(key:49,modifiers:ShortcutChord.command|ShortcutChord.shift,name:"Space")] {
+            do {try apps.setShortcut(reserved,id:searchID);check(false,"reserved chord must fail")} catch {check(true,"other reserved chords still fail for search")}
+        }
         try apps.configureSearchShortcut(ShortcutChord(key:0,modifiers:ShortcutChord.hyper,name:"A"),enabled:false)
         do {try apps.setShortcut(ShortcutChord(key:0,modifiers:ShortcutChord.hyper,name:"A"),id:fixtureID);check(false,"search shortcut clash must fail")}catch{check(true,"search and app chords share collision validation")}
         reference.applications = apps;reference.refresh()

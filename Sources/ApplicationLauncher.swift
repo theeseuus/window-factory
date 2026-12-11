@@ -7,6 +7,12 @@ struct ApplicationEntry: Codable, Equatable, Identifiable {
   var shortcut: ShortcutChord?
   var enabled: Bool
   var isSearch: Bool = false
+  var assignment: ShortcutAssignment? {
+    shortcut.map {
+      ShortcutAssignment(title: isSearch ? "Applications search" : "Launch " + name,
+                         chord: $0, isApplicationsSearch: isSearch)
+    }
+  }
 }
 struct ApplicationEnvelope: Codable {
   let version: Int
@@ -74,7 +80,7 @@ final class ApplicationLauncher {
   private(set) var active: Set<UUID> = []
   private(set) var failures: [UUID: String] = [:]
   private(set) var loadError: String?
-  var additionalShortcuts: () -> [(String, ShortcutChord)] = { [] }
+  var additionalShortcuts: () -> [ShortcutAssignment] = { [] }
   var changed: (() -> Void)?
   var searchRequested: (() -> Void)?
   var launchFailed: ((String) -> Void)?
@@ -133,16 +139,10 @@ final class ApplicationLauncher {
     for entry in entries {
       if let chord = entry.shortcut { try ShortcutValidation.validateLocalCommand(chord) }
     }
-    try ShortcutValidation.validate(
-      overrides,
-      additional: entries.compactMap { entry in
-        entry.shortcut.map { (entry.isSearch ? "Applications search" : "Launch " + entry.name, $0) }
-      })
+    try ShortcutValidation.validate(overrides, additional: entries.compactMap(\.assignment))
   }
-  var reservedShortcuts: [(String, ShortcutChord)] {
-    entries.compactMap { entry in
-      entry.shortcut.map { (entry.isSearch ? "Applications search" : "Launch " + entry.name, $0) }
-    }
+  var reservedShortcuts: [ShortcutAssignment] {
+    entries.compactMap(\.assignment)
   }
   func restore() {
     guard live else { return }
@@ -181,7 +181,7 @@ final class ApplicationLauncher {
     try Self.validateEntries(draft, overrides: shortcuts.overrides)
     try ShortcutValidation.validate(
       shortcuts.overrides,
-      additional: draft.compactMap { e in e.shortcut.map { (e.name, $0) } } + additionalShortcuts())
+      additional: draft.compactMap(\.assignment) + additionalShortcuts())
     let data = try JSONEncoder().encode(ApplicationEnvelope(version: 1, entries: draft))
     try register(entry)
     entries = draft

@@ -132,7 +132,7 @@ struct NewWindowTests {
     let keys = KeybindingStore(defaults: defaults)
     let appChord = ShortcutChord(key: 17, modifiers: ShortcutChord.hyper, name: "T")
     let key = OptionalCommandShortcut(
-      defaults: defaults, store: keys, live: false, others: { [("Rex", appChord)] })
+      defaults: defaults, store: keys, live: false, others: { [ShortcutAssignment(title: "Rex", chord: appChord)] })
     check(
       key.chord == nil && !key.active
         && defaults.object(forKey: "codexNewWindowShortcut.v1") == nil,
@@ -145,7 +145,7 @@ struct NewWindowTests {
       key.chord == chosen && key.active,
       "recording enables optional key only within enabled Library group")
     let reloaded = OptionalCommandShortcut(
-      defaults: defaults, store: keys, live: false, others: { [("Rex", appChord)] })
+      defaults: defaults, store: keys, live: false, others: { [ShortcutAssignment(title: "Rex", chord: appChord)] })
     try reloaded.setOwnerEnabled(true)
     check(reloaded.chord == chosen && reloaded.active, "optional binding survives restart")
     for rejected in [
