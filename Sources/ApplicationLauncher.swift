@@ -97,8 +97,17 @@ final class ApplicationLauncher {
       do {
         let value = try JSONDecoder().decode(ApplicationEnvelope.self, from: data)
         guard value.version == 1 else { throw FactoryError("Unknown application shortcut format.") }
-        try Self.validateEntries(value.entries, overrides: shortcuts.overrides)
-        entries = value.entries
+        let restored = value.entries.map { entry in
+          guard !entry.isSearch, Self.usableName(entry.name) == nil else { return entry }
+          var repaired = entry
+          let url = URL(fileURLWithPath: entry.path)
+          let bundle = Bundle(url: url)
+          repaired.name = Self.applicationName(bundle?.bundleIdentifier == entry.bundleID ? bundle : nil,
+                                               url: url, bundleID: entry.bundleID)
+          return repaired
+        }
+        try Self.validateEntries(restored, overrides: shortcuts.overrides)
+        entries = restored
       } catch {
         loadError = "Application shortcuts could not be loaded: \(error.localizedDescription)"
       }
@@ -111,14 +120,24 @@ final class ApplicationLauncher {
           path: "/Applications/Window Factory.app", enabled: false, isSearch: true), at: 0)
     }
   }
+  private static func usableName(_ value: String?) -> String? {
+    guard let name = value?.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.controlCharacters)),
+          !name.isEmpty else { return nil }
+    return name
+  }
+
+  private static func applicationName(_ bundle: Bundle?, url: URL, bundleID: String) -> String {
+    usableName(bundle?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+      ?? usableName(bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String)
+      ?? usableName(url.deletingPathExtension().lastPathComponent)
+      ?? bundleID
+  }
+
   static func readApplication(_ url: URL, slot: UInt32) throws -> ApplicationEntry {
     guard url.pathExtension.lowercased() == "app", let bundle = Bundle(url: url),
       let id = bundle.bundleIdentifier, !id.isEmpty
     else { throw FactoryError("Choose an application bundle.") }
-    let name =
-      (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
-      ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
-      ?? url.deletingPathExtension().lastPathComponent
+    let name = applicationName(bundle, url: url, bundleID: id)
     return ApplicationEntry(
       id: UUID(), slot: slot, bundleID: id, name: name, path: url.standardizedFileURL.path,
       enabled: false)

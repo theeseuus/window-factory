@@ -317,8 +317,16 @@ import AppKit
         let appURL = appRoot.appendingPathComponent("Fixture.app")
         try FileManager.default.createDirectory(at:appURL.appendingPathComponent("Contents"),withIntermediateDirectories:true)
         defer { try? FileManager.default.removeItem(at:appRoot) }
-        let appInfo = ["CFBundleIdentifier":"local.fixture.launch","CFBundleName":"Fixture App","CFBundleVersion":"1","CFBundlePackageType":"APPL"]
+        let appInfo = ["CFBundleDisplayName":"","CFBundleIdentifier":"local.fixture.launch","CFBundleName":"Fixture App","CFBundleVersion":"1","CFBundlePackageType":"APPL"]
         try PropertyListSerialization.data(fromPropertyList:appInfo,format:.xml,options:0).write(to:appURL.appendingPathComponent("Contents/Info.plist"))
+        let named = try ApplicationLauncher.readApplication(appURL, slot: 1)
+        check(named.name == "Fixture App", "empty display name falls back to the bundle name")
+        let fileNamedURL = appRoot.appendingPathComponent("Filename Fallback.app")
+        let contents = fileNamedURL.appendingPathComponent("Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        let blankInfo = ["CFBundleIdentifier":"local.fixture.filename","CFBundleName":"  ","CFBundleDisplayName":"\u{200B}"]
+        try PropertyListSerialization.data(fromPropertyList:blankInfo, format:.xml, options:0).write(to:contents.appendingPathComponent("Info.plist"))
+        check(try ApplicationLauncher.readApplication(fileNamedURL, slot: 2).name == "Filename Fallback", "invisible bundle names fall back to the filename")
         let appKeys = KeybindingStore(defaults:appDefaults)
         let apps = ApplicationLauncher(defaults:appDefaults,shortcuts:appKeys,live:false)
         var libraryOpenCount = 0
@@ -382,6 +390,14 @@ import AppKit
         try apps.remove(fixtureID)
         check(apps.entries.count == 1 && apps.entries[0].isSearch,"removing an app does not remove Applications search")
         check(try settingsStore.catalog.encoded() == catalogBeforeOrdering,"application configuration never changes saved layout recipes")
+        var previouslyBlank = named
+        previouslyBlank.name = "  "
+        previouslyBlank.enabled = true
+        previouslyBlank.shortcut = rexChord
+        appDefaults.set(try JSONEncoder().encode(ApplicationEnvelope(version:1, entries:[previouslyBlank])), forKey:"applicationLaunchers.v1")
+        previouslyBlank.name = "Fixture App"
+        let recovered = ApplicationLauncher(defaults:appDefaults,shortcuts:appKeys,live:false)
+        check(recovered.entries.contains(previouslyBlank), "saved invisible name recovers without losing identity or binding")
         appDefaults.set(Data("invalid".utf8),forKey:"applicationLaunchers.v1")
         let invalidApps = ApplicationLauncher(defaults:appDefaults,shortcuts:appKeys,live:false)
         check(invalidApps.loadError != nil,"invalid app configuration is explicit")
