@@ -286,7 +286,10 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
             }
             return true
         }
-        if event.keyCode == 36 { event.modifierFlags.contains(.command) ? establishLayout() : restoreLayout(); return true }
+        if event.keyCode == 36 {
+            if !event.isARepeat { event.modifierFlags.contains(.command) ? establishLayout() : restoreLayout() }
+            return true
+        }
         if event.keyCode == 51 && event.modifierFlags.contains(.command) { deleteLayout(); return true }
         return false
     }
@@ -334,21 +337,6 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
             status.stringValue = error.localizedDescription
             updateButtons()
         }
-    }
-    func establishFromSearch(_ recipe: Recipe, on screen: NSScreen?) throws {
-        guard !preview, task == nil, frozen == nil, window.attachedSheet == nil, NSApp.modalWindow == nil else {
-            throw FactoryError("Finish the current Window Factory operation first.")
-        }
-        guard store.catalog.recipes[recipe.name] == recipe else {
-            throw FactoryError("This layout has changed. Select it again.")
-        }
-        guard let screen else { throw FactoryError("No screen available.") }
-        let target = try Context(screen: screen)
-        try coordinator.services.requireAccess()
-        search.stringValue = ""
-        reload(select: recipe.name)
-        show()
-        try apply(recipe, establish: true, on: target)
     }
     private func apply(_ recipe: Recipe, establish: Bool, on target: Context) throws {
         try target.check()

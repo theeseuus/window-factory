@@ -91,10 +91,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
             library?.onSettings = { [weak self] in self?.showSettings(nil) }
             settings?.changed = { [weak self] in self?.library?.applyPreferences() }
             if !preview, let layoutLibrary = library {
-                let search = ApplicationsWindow(launcher: appLauncher, preferences: preferences, store: store) { [weak self] recipe, screen in
-                    guard self?.agent?.extraBusy() != true else { throw FactoryError("Finish the current Window Factory operation first.") }
-                    try layoutLibrary.establishFromSearch(recipe, on: screen)
-                }
+                let search = ApplicationsWindow(launcher: appLauncher, preferences: preferences, openLibrary: layoutLibrary.show)
                 applicationSearch = search
                 appLauncher.searchRequested = { [weak self] in self?.toggleApplications() }
                 appLauncher.launchFailed = { [weak search] in search?.showError($0) }
