@@ -1,7 +1,7 @@
 # Usage and shortcuts
 
-Version: 1.12
-Updated: 2026-12-11
+Version: 1.13
+Updated: 2026-12-12
 
 The library captures app identities and normalized window geometry. It does not
 capture window titles, URLs, document paths or application contents. Restore uses
@@ -37,10 +37,25 @@ Applications search, app launching, New Codex Window and Tiling controls have
 configurable optional bindings. Personal assigned bindings are not universal
 defaults; use the live Keyboard Shortcuts window to see the actual configuration.
 Applications Search can use Command+Space if the shortcut is free. Set it in
-Settings → Applications on the Applications Search row. Type `est` and press
-Return to choose **Establish Layout…**. Applications Search closes and the full
-Window Factory library comes forward. Choose a layout and press Command+Return
-to establish it here, or Return to restore its existing windows.
+Settings → Applications on the Applications Search row.
+
+## Main window
+
+**Applications** and **Layouts** share one window. Click either segment or use
+the corresponding shortcut. With Command+Space assigned to Applications and Tab
+mapped to Hyper, Command+Space goes to Applications and Tab+R goes to Layouts.
+Repeating the shortcut for the focused view closes the window. Shift+Command+A
+shows Applications from the Window menu. Command+F focuses the active search.
+
+In Applications, type `est` and press Return to choose **Establish Layout…**.
+This switches to Layouts. Choose a layout and press Command+Return to establish
+it here, or Return to restore its existing windows. Capture sits beside those
+actions at the bottom. Switching back to Applications clears the app search.
+Layouts retains its filter, selection and scroll position. Finish or cancel an
+operation or a capture name before switching views.
+
+## Application shortcuts
+
 F1–F20 can be recorded on their own or with Shift (for example F13 to open an
 app and Shift+F13 for a separate command). Other keys require Control, Option or
 Command. These use the same clash checks; an existing Raycast/system assignment

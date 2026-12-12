@@ -264,6 +264,31 @@ final class ApplicationLauncher {
     entry.enabled = false
     try commit(entries.filter { $0.id != id }, changed: entry)
   }
+  func searchInventory() -> [ApplicationEntry] {
+    live ? Self.inventory(extra: entries) : entries.filter { !$0.isSearch }
+  }
+  private static func inventory(extra: [ApplicationEntry]) -> [ApplicationEntry] {
+    var found: [String: ApplicationEntry] = [:]
+    let roots = [
+      URL(fileURLWithPath: "/Applications"),
+      FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications"),
+      URL(fileURLWithPath: "/System/Applications")
+    ]
+    for root in roots {
+      guard let walk = FileManager.default.enumerator(
+        at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]
+      ) else { continue }
+      while let url = walk.nextObject() as? URL {
+        guard url.pathExtension.lowercased() == "app" else { continue }
+        walk.skipDescendants()
+        if let entry = try? readApplication(url, slot: 1), found[entry.bundleID] == nil {
+          found[entry.bundleID] = entry
+        }
+      }
+    }
+    for entry in extra where !entry.isSearch { found[entry.bundleID] = entry }
+    return found.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
   func resolvedURL(_ entry: ApplicationEntry) -> URL? {
     let selected = URL(fileURLWithPath: entry.path)
     if FileManager.default.fileExists(atPath: selected.path),
@@ -321,7 +346,7 @@ final class ApplicationLauncher {
         "app_unavailable", "This application is not available through Agent access.")
     }
     guard
-      let entry = ApplicationsWindow.inventory(extra: entries).first(where: {
+      let entry = searchInventory().first(where: {
         $0.bundleID == bundleID
       }), let url = resolvedURL(entry)
     else { throw AgentFailure("app_not_found", "No installed application has that bundle ID.") }

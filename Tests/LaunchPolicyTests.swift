@@ -14,6 +14,8 @@ import Foundation
         check(FactoryLaunchPolicy.libraryAction(visible:true,key:false,onActiveSpace:false,modal:false) == .show,"away library opens here rather than being closed")
         check(FactoryLaunchPolicy.libraryAction(visible:true,key:true,onActiveSpace:true,modal:true) == .ignore,"toggle leaves an attached modal alone")
         check(FactoryLaunchPolicy.libraryAction(visible:true,key:true,active:false,onActiveSpace:true,modal:false) == .show,"inactive app must not close a remembered key window")
+        check(FactoryLaunchPolicy.libraryAction(visible:true,key:true,onActiveSpace:true,modal:false,sameSection:false) == .show,"other shortcut switches in place")
+        check(FactoryLaunchPolicy.libraryAction(visible:true,key:true,onActiveSpace:true,modal:true,sameSection:false) == .ignore,"busy window cannot be switched")
         print("Window Factory launch policy: \(assertions) assertions passed; no login registration")
     }
 }

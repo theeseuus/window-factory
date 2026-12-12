@@ -42,8 +42,11 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     let preferences: FactoryPreferences
     var onShortcuts: (() -> Void)?
     var onSettings: (() -> Void)?
-    var onApplications: (() -> Void)?
-    let applicationsButton = NSButton(title:"Applications",target:nil,action:nil)
+    enum Section: String { case applications, layouts }
+    private(set) var section: Section = .layouts
+    let segments = NSSegmentedControl(labels:["Applications","Layouts"], trackingMode:.selectOne, target:nil, action:nil)
+    let applications: ApplicationsView?
+    private let layouts = NSStackView()
     let shortcutHints = NSTextField(labelWithString:"↑↓ Select   ↩ Restore   ⌘↩ Establish   ⌘N Capture   ⌘F Search   ⎋ Cancel/Close")
     let search = NSSearchField(), table = LayoutTableView(), drawing = PreviewView()
     let status = NSTextField(wrappingLabelWithString:"")
@@ -62,7 +65,8 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     private let dragType = NSPasteboard.PasteboardType("local.windowfactory.layout-row")
     private var appIcons: [String:NSImage] = [:]
     var lastReceipt: Receipt?
-    init(store: LayoutStore,registry: AdapterRegistry,preview: Bool,preferences: FactoryPreferences) {
+    init(store: LayoutStore,registry: AdapterRegistry,preview: Bool,preferences: FactoryPreferences, launcher: ApplicationLauncher? = nil) {
+        applications = launcher.map { ApplicationsView(launcher:$0) }
         self.store = store; self.coordinator = Coordinator(registry:registry); self.preview = preview; self.preferences = preferences
         window = NSWindow(contentRect:NSRect(x:0,y:0,width:620,height:560),
             styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
@@ -85,7 +89,10 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         let previewController = NSViewController(); previewController.view = drawing
         quickLook.contentViewController = previewController; quickLook.behavior = .semitransient
         scroll.setContentHuggingPriority(.defaultLow,for:.vertical)
-        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant:240).isActive = true
+        // Let the results shrink while naming a capture at the minimum window height.
+        let preferredHeight = scroll.heightAnchor.constraint(greaterThanOrEqualToConstant:240)
+        preferredHeight.priority = .defaultLow
+        preferredHeight.isActive = true
         for (button,action) in [(capture,#selector(startCapture)),(restore,#selector(restoreLayout)),
                                 (establish,#selector(establishLayout)),(delete,#selector(deleteLayout)),(save,#selector(saveCapture)),(cancel,#selector(cancelAction))] {
             button.target = self; button.action = action; button.bezelStyle = .rounded
@@ -100,8 +107,6 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         name.placeholderString = "Name the captured layout"; name.target = self; name.action = #selector(saveCapture)
         for view in [nameLabel,name,save,cancel] { naming.addArrangedSubview(view) }; naming.orientation = .horizontal
         name.widthAnchor.constraint(greaterThanOrEqualToConstant:180).isActive = true
-        applicationsButton.target = self; applicationsButton.action = #selector(openApplications); applicationsButton.bezelStyle = .rounded
-        let header = NSStackView(views:[search,applicationsButton,capture]); header.spacing = 10
         search.setContentHuggingPriority(.defaultLow,for:.horizontal)
         search.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
         for icon in [permission,shortcuts,delete] {
@@ -109,19 +114,39 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
             icon.heightAnchor.constraint(equalToConstant:24).isActive = true
         }
         let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow,for:.horizontal)
-        let footer = NSStackView(views:[permission,shortcuts,delete,spacer,restore,establish]); footer.spacing = 12
-        let stack = NSStackView(views:[header,scroll,naming,status,footer])
-        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 14
-        stack.edgeInsets = NSEdgeInsets(top:16,left:16,bottom:14,right:16)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        let content = window.contentView!; content.addSubview(stack)
-        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo:content.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo:content.trailingAnchor),stack.topAnchor.constraint(equalTo:content.topAnchor),
-            stack.bottomAnchor.constraint(equalTo:content.bottomAnchor),
-            header.widthAnchor.constraint(equalTo:stack.widthAnchor,constant:-32),
-            scroll.widthAnchor.constraint(equalTo:stack.widthAnchor,constant:-32),
-            footer.widthAnchor.constraint(equalTo:stack.widthAnchor,constant:-32),
-            status.widthAnchor.constraint(equalTo:stack.widthAnchor,constant:-32)])
+        let footer = NSStackView(views:[permission,shortcuts,delete,spacer,capture,restore,establish]); footer.spacing = 12
+        layouts.orientation = .vertical; layouts.alignment = .leading; layouts.spacing = 14
+        for row in [search,scroll,naming,status,footer] { layouts.addArrangedSubview(row) }
+        let content = window.contentView!
+        var top = content.topAnchor
+        if let applications {
+            applications.openLayouts = { [weak self] in self?.select(.layouts) }
+            applications.view.isHidden = true
+            segments.selectedSegment = 1
+            segments.target = self; segments.action = #selector(changeSection)
+            segments.setAccessibilityLabel("Window Factory view")
+            segments.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(segments)
+            NSLayoutConstraint.activate([
+                segments.centerXAnchor.constraint(equalTo:content.centerXAnchor),
+                segments.topAnchor.constraint(equalTo:content.topAnchor,constant:12)
+            ])
+            top = segments.bottomAnchor
+        }
+        // Retain both lists so changing sections preserves layout selection and scroll position.
+        for panel in [layouts, applications?.view].compactMap({ $0 }) {
+            panel.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(panel)
+            NSLayoutConstraint.activate([
+                panel.leadingAnchor.constraint(equalTo:content.leadingAnchor,constant:16),
+                panel.trailingAnchor.constraint(equalTo:content.trailingAnchor,constant:-16),
+                panel.topAnchor.constraint(equalTo:top,constant:12),
+                panel.bottomAnchor.constraint(equalTo:content.bottomAnchor,constant:-14)
+            ])
+        }
+        for row in [search,scroll,status,footer] {
+            row.widthAnchor.constraint(equalTo:layouts.widthAnchor).isActive = true
+        }
         status.font = .systemFont(ofSize:12); status.textColor = .secondaryLabelColor
         monitor = NSEvent.addLocalMonitorForEvents(matching:.keyDown) { [weak self] event in
             let handled = MainActor.assumeIsolated {
@@ -136,11 +161,56 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         updateButtons()
     }
     var selected: Recipe? { filtered.indices.contains(table.selectedRow) ? filtered[table.selectedRow] : nil }
-    func show() { window.center(); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps:true); window.makeFirstResponder(search) }
+    var canNavigate: Bool {
+        task == nil && frozen == nil && window.attachedSheet == nil && NSApp.modalWindow == nil
+    }
+    @objc func changeSection() {
+        select(segments.selectedSegment == 0 ? .applications : .layouts)
+    }
+    @discardableResult
+    func select(_ destination: Section) -> Bool {
+        defer { segments.selectedSegment = section == .applications ? 0 : 1 }
+        guard canNavigate, destination == .layouts || applications != nil else { return false }
+        quickLook.close()
+        if destination == .applications && (section != destination || !window.isVisible) {
+            applications?.prepareForSearch()
+        }
+        section = destination
+        layouts.isHidden = section != .layouts
+        applications?.view.isHidden = section != .applications
+        if window.isKeyWindow { focusSearch() }
+        return true
+    }
+    @discardableResult
+    func show(_ destination: Section = .layouts) -> Bool {
+        // A closed capture must remain reachable without discarding its draft.
+        if !canResumeCapture(destination) && !select(destination) { return false }
+        if !window.isVisible { window.center() }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps:true)
+        if frozen != nil { window.makeFirstResponder(name) }
+        else { focusSearch() }
+        return true
+    }
+    private func canResumeCapture(_ destination: Section) -> Bool {
+        destination == .layouts && section == .layouts && frozen != nil && task == nil &&
+            window.attachedSheet == nil && NSApp.modalWindow == nil
+    }
+    func toggle(_ destination: Section) {
+        if canResumeCapture(destination) { show(destination); return }
+        let action = FactoryLaunchPolicy.libraryAction(visible:window.isVisible, key:window.isKeyWindow,
+            active:NSApp.isActive, onActiveSpace:window.isOnActiveSpace, modal:!canNavigate,
+            sameSection:section == destination)
+        switch action {
+        case .show: show(destination)
+        case .close: window.close()
+        case .ignore: break
+        }
+    }
     func applyPreferences() {
         window.level = preferences.keepLibraryOnTop ? .floating : .normal
         shortcutHints.isHidden = true
-        applicationsButton.isEnabled = onApplications != nil
         let reference = ShortcutDefinition.all.first{$0.id == "library.1"}!
         shortcuts.title = ""; shortcuts.imagePosition = .imageOnly
         shortcuts.toolTip = "Keyboard Shortcuts — " + preferences.shortcuts.chord(reference).actionHint
@@ -154,13 +224,13 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     }
     @objc func toggleQuickLook() {
         if quickLook.isShown { quickLook.close(); window.makeFirstResponder(table); return }
-        guard task == nil, frozen == nil, let selected,window.isVisible else { return }
+        guard section == .layouts, task == nil, frozen == nil, let selected,window.isVisible else { return }
         drawing.recipe = selected; updatePreviewAspect()
         quickLook.contentSize = NSSize(width:480,height:456/drawing.aspectRatio+24)
         quickLook.show(relativeTo:table.rect(ofRow:table.selectedRow),of:table,preferredEdge:.maxX)
     }
     var canQuickLookFromKeyboard: Bool {
-        task == nil && frozen == nil && selected != nil &&
+        section == .layouts && task == nil && frozen == nil && selected != nil &&
             (quickLook.isShown || window.firstResponder === table || search.stringValue.isEmpty)
     }
     func updatePreviewAspect() {
@@ -168,11 +238,15 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     }
     func windowDidChangeScreen(_ notification: Notification) { updatePreviewAspect(); table.reloadData() }
     @objc func openShortcuts() { onShortcuts?() }
-    @objc func openApplications() { onApplications?() }
     @objc func openSettings() { onSettings?() }
-    @objc func focusSearch() { if task == nil && frozen == nil { window.makeFirstResponder(search) } }
+    @objc func focusSearch() {
+        guard canNavigate else { return }
+        window.makeFirstResponder(section == .layouts ? search : applications?.search)
+    }
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard window.isKeyWindow else { return false }
+        if menuItem.action == #selector(focusSearch) { return canNavigate }
+        guard section == .layouts else { return false }
         if menuItem.action == #selector(showReport) { return true }
         guard task == nil && frozen == nil else { return false }
         switch menuItem.action {
@@ -182,12 +256,14 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         case #selector(moveLayoutUp): return canMoveSelectedLayout(-1)
         case #selector(moveLayoutDown): return canMoveSelectedLayout(1)
         case #selector(importLayouts), #selector(exportLayouts): return !preview
-        case #selector(focusSearch): return true
         default: return false
         }
     }
     func updateButtons() {
         let access = !preview && AXIsProcessTrusted(), idle = task == nil && frozen == nil
+        segments.isEnabled = idle
+        applications?.search.isEnabled = idle
+        applications?.table.isEnabled = idle
         capture.isEnabled = access && idle; restore.isEnabled = access && idle && selected != nil
         establish.isEnabled = access && idle && selected != nil
         delete.isEnabled = !preview && idle && selected != nil
@@ -269,10 +345,12 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     func controlTextDidChange(_ obj: Notification) { if obj.object as? NSSearchField === search { reload() } }
     func handle(_ event: NSEvent) -> Bool {
         if event.keyCode == 53 {
+            if section == .applications { window.close(); return true }
             if quickLook.isShown { quickLook.close(); window.makeFirstResponder(table) } else { cancelAction() }
             return true
         }
         if frozen != nil || task != nil { return false }
+        if section == .applications { return applications?.handle(event) ?? false }
         if event.keyCode == 49 && event.modifierFlags.intersection([.command,.option,.control,.shift]).isEmpty && canQuickLookFromKeyboard {
             if !event.isARepeat { toggleQuickLook() }; return true
         }
@@ -385,6 +463,10 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     @objc func openAccessSettings() {
         NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     }
-    func windowWillClose(_ notification: Notification) { quickLook.close(); task?.cancel() }
+    func windowWillClose(_ notification: Notification) {
+        quickLook.close()
+        // Dismissing app search must not cancel an unrelated headless operation.
+        if section == .layouts { task?.cancel() }
+    }
     func stop() { quickLook.close(); task?.cancel(); if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil }
 }

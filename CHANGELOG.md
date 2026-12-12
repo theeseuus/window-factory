@@ -1,5 +1,17 @@
 # Source baseline
 
+## 2026-12-12 — shared Applications and Layouts window, build 77
+
+- Keep search and layout management in one window so returning to Applications
+  leaves no second window behind. Move Capture beside Restore and Establish here.
+- Preserve the layout selection and filter. A shortcut for the other section
+  switches views, while repeating the focused section’s shortcut closes it.
+- Add explicit CLI show commands and report the active section and selection
+  through status. Existing inventory and layout operations remain headless.
+- Verified on the installed build with synthetic Command+Space and Hyper+R,
+  segment clicks, Establish Layout navigation, Quick Look, Escape and CLI
+  navigation. No target application was launched and no layout was applied.
+
 ## 2026-11-02 — truthful desktop creation boundary, build 72
 
 - Keep verified direct existing-chat delivery and callbacks in UI and CLI.

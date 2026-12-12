@@ -51,6 +51,7 @@ import Darwin
             throw FactoryError("Fixture job did not finish.")
         }
         check(await call(AgentRequest(command:.status)).code=="agent_disabled","disabled router rejects requests")
+        check(await call(AgentRequest(command:.showLayouts)).code=="agent_disabled","view commands respect Agent access")
         try service.setEnabled(true)
         check(service.enabled && preferences.agentAccessEnabled,"enabling starts endpoint and saves preference")
         try AgentSocket.owned((path as NSString).deletingLastPathComponent,type:S_IFDIR,mode:0o700)
@@ -65,6 +66,14 @@ import Darwin
         let responseBytes=try await Task.detached {try AgentSocket.exchange(wire,path:path)}.value
         let response=try AgentResponse.decode(responseBytes)
         check(response.result?.status?.desktops.first?.space==42,"real same-user socket round trip returns structured desktop context")
+        let main = response.result?.status?.mainWindow
+        check(main?.section == "layouts" && main?.visible == false && main?.selectedLayout == nil, "status describes the closed window without exposing stale selection")
+        let commands = await call(AgentRequest(command:.capabilities)).result?.commands ?? []
+        for verb in ["show-applications","show-layouts"] {
+            let invocation = try AgentCLI.parse([verb])
+            check(commands.contains(verb) && invocation.request.command.rawValue == verb, "view command advertised and parsed")
+        }
+        check(await call(AgentRequest(command:.showApplications)).code == "unavailable" && !library.window.isVisible,"preview cannot open live applications")
         let second=AgentListener()
         do {try second.start(path:path){$0};check(false,"second listener must fail")} catch {check(true,"exclusive listener lock")}
         var bad=request(.restore,name:"Fixture");bad.space=43
@@ -72,6 +81,7 @@ import Darwin
         state.trusted=false
         check(await call(request(.restore,name:"Fixture")).code=="accessibility_required","permission failure is explicit")
         state.trusted=true;service.extraBusy={true}
+        check(await call(AgentRequest(command:.showLayouts)).code=="busy" && !library.window.isVisible, "view command never interrupts a busy operation")
         check(await call(request(.restore,name:"Fixture")).code=="busy","busy direct control blocks agent mutation")
         service.extraBusy={false}
         let restore=request(.restore,name:"Fixture")
@@ -111,7 +121,7 @@ import Darwin
         check(!unknown.ok,"CLI cannot enable itself")
         let malformed=await service.handle(Data("not json".utf8))
         check(!malformed.ok,"malformed requests produce structured errors")
-        for args in [["restore"],["windows","--display","1","--space","0"],["status","--enable"],["status","--wait"],["capture","--name","x","--display","1","--space","42","--replace","--replace"],["job","--job","bad"]] {
+        for args in [["show-applications","--wait"],["show-layouts","--name","Fixture"],["restore"],["windows","--display","1","--space","0"],["status","--enable"],["status","--wait"],["capture","--name","x","--display","1","--space","42","--replace","--replace"],["job","--job","bad"]] {
             do {_ = try AgentCLI.parse(args);check(false,"bad CLI arguments accepted")} catch {check(true,"invalid CLI arguments rejected")}
         }
         let parsed=try AgentCLI.parse(["capture","--name","Example","--display","1","--space","42","--wait"])

@@ -19,11 +19,10 @@ enum ApplicationListOrder {
 }
 
 @MainActor
-final class ApplicationsWindow: NSObject,NSTableViewDataSource,NSTableViewDelegate,NSWindowDelegate,NSSearchFieldDelegate {
-    let window: NSWindow
+final class ApplicationsView: NSObject,NSTableViewDataSource,NSTableViewDelegate,NSSearchFieldDelegate {
+    let view = NSStackView()
     let search=NSSearchField(),table=NSTableView()
     private let launcher: ApplicationLauncher
-    private let preferences: FactoryPreferences
     private enum Result {
         case app(ApplicationEntry), chooseLayout
 
@@ -35,50 +34,47 @@ final class ApplicationsWindow: NSObject,NSTableViewDataSource,NSTableViewDelega
         }
     }
 
-    private let openLibrary: () -> Void
+    var openLayouts: (() -> Void)?
     private var apps: [ApplicationEntry] = []
     private var filtered: [Result] = []
-    private var monitor: Any?
-    init(launcher: ApplicationLauncher, preferences: FactoryPreferences, openLibrary: @escaping () -> Void) {
-        self.openLibrary = openLibrary
-        self.preferences=preferences
-        self.launcher=launcher
-        window=NSWindow(contentRect:NSRect(x:0,y:0,width:560,height:420),styleMask:[.titled,.closable,.resizable],backing:.buffered,defer:false)
-        super.init();window.title="Window Factory Applications";window.isReleasedWhenClosed=false;window.collectionBehavior=[.moveToActiveSpace];window.delegate=self
+    init(launcher: ApplicationLauncher) {
+        self.launcher = launcher
+        super.init()
         search.placeholderString="Search applications";search.delegate=self
         let column=NSTableColumn(identifier:NSUserInterfaceItemIdentifier("app"));table.addTableColumn(column);table.headerView=nil;table.rowHeight=42;table.dataSource=self;table.delegate=self
         table.target=self;table.doubleAction=#selector(openSelected)
         let scroll=NSScrollView();scroll.documentView=table;scroll.hasVerticalScroller=true
-        let stack=NSStackView(views:[search,scroll]);stack.orientation = .vertical;stack.spacing=12;stack.translatesAutoresizingMaskIntoConstraints=false
-        window.contentView!.addSubview(stack)
-        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo:window.contentView!.leadingAnchor,constant:16),stack.trailingAnchor.constraint(equalTo:window.contentView!.trailingAnchor,constant:-16),stack.topAnchor.constraint(equalTo:window.contentView!.topAnchor,constant:16),stack.bottomAnchor.constraint(equalTo:window.contentView!.bottomAnchor,constant:-16),search.widthAnchor.constraint(equalTo:stack.widthAnchor),scroll.widthAnchor.constraint(equalTo:stack.widthAnchor)])
-        monitor=NSEvent.addLocalMonitorForEvents(matching:.keyDown){[weak self] event in
-            let handled=MainActor.assumeIsolated { ()->Bool in
-                guard let self,event.window===self.window else{return false}
-                switch event.keyCode {
-                case 53:self.window.close();return true
-                case 36,76:if !event.isARepeat { self.openSelected() };return true
-                case 125,126:
-                    if !self.filtered.isEmpty{let next=max(0,min(self.filtered.count-1,self.table.selectedRow+(event.keyCode==125 ? 1 : -1)));self.table.selectRowIndexes(IndexSet(integer:next),byExtendingSelection:false);self.table.scrollRowToVisible(next)};return true
-                default:return false
-                }
-            }
-            return handled ? nil : event
-        }
+        scroll.autohidesScrollers = true
+        scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
+        view.orientation = .vertical
+        view.spacing = 14
+        view.addArrangedSubview(search)
+        view.addArrangedSubview(scroll)
+        NSLayoutConstraint.activate([
+            search.widthAnchor.constraint(equalTo: view.widthAnchor),
+            scroll.widthAnchor.constraint(equalTo: view.widthAnchor)
+        ])
     }
-    static func inventory(extra: [ApplicationEntry]) -> [ApplicationEntry] {
-        var found: [String:ApplicationEntry]=[:]
-        for root in [URL(fileURLWithPath:"/Applications"),FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications"),URL(fileURLWithPath:"/System/Applications")] {
-            guard let walk=FileManager.default.enumerator(at:root,includingPropertiesForKeys:[.isDirectoryKey],options:[.skipsHiddenFiles]) else {continue}
-            while let url=walk.nextObject() as? URL {
-                if url.pathExtension.lowercased()=="app" {
-                    walk.skipDescendants()
-                    if let entry=try? ApplicationLauncher.readApplication(url,slot:1),found[entry.bundleID]==nil{found[entry.bundleID]=entry}
-                }
+    func handle(_ event: NSEvent) -> Bool {
+        switch event.keyCode {
+        case 36,76:
+            if !event.isARepeat { openSelected() }
+        case 125,126:
+            if !filtered.isEmpty {
+                let next = max(0, min(filtered.count-1, table.selectedRow + (event.keyCode == 125 ? 1 : -1)))
+                table.selectRowIndexes(IndexSet(integer:next), byExtendingSelection:false)
+                table.scrollRowToVisible(next)
             }
+        default: return false
         }
-        for entry in extra where !entry.isSearch{found[entry.bundleID]=entry}
-        return found.values.sorted{$0.name.localizedStandardCompare($1.name) == .orderedAscending}
+        return true
+    }
+    var selectedApp: ApplicationEntry? {
+        guard filtered.indices.contains(table.selectedRow), case .app(let entry) = filtered[table.selectedRow] else { return nil }
+        return entry
+    }
+    var layoutCommandSelected: Bool {
+        filtered.indices.contains(table.selectedRow) && selectedApp == nil
     }
     func reload() {
         let query = search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -102,16 +98,11 @@ final class ApplicationsWindow: NSObject,NSTableViewDataSource,NSTableViewDelega
             table.scrollRowToVisible(initialRow)
         }
     }
-    func applyPreferences() { window.level = preferences.keepLibraryOnTop ? .floating : .normal }
-    func show() {
-        applyPreferences()
-        apps = Self.inventory(extra: launcher.entries)
+    func prepareForSearch() {
+        apps = launcher.searchInventory()
         search.stringValue = ""
         reload()
-        window.center()
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeFirstResponder(search)
+        if !filtered.isEmpty { table.scrollRowToVisible(0) }
     }
     func controlTextDidChange(_ obj: Notification){reload()}
     func numberOfRows(in tableView: NSTableView)->Int{filtered.count}
@@ -131,14 +122,15 @@ final class ApplicationsWindow: NSObject,NSTableViewDataSource,NSTableViewDelega
     @objc func openSelected() {
         guard filtered.indices.contains(table.selectedRow) else { return }
         let result = filtered[table.selectedRow]
-        window.close()
+        guard !launcher.blocked(), !launcher.isLaunching else { return }
         switch result {
-        case .app(let entry): launcher.launch(entry)
-        case .chooseLayout: openLibrary()
+        case .app(let entry):
+            view.window?.close()
+            launcher.launch(entry)
+        case .chooseLayout: openLayouts?()
         }
     }
     func showError(_ message: String){let alert=NSAlert();alert.messageText="Application could not open";alert.informativeText=message;alert.runModal()}
-    func stop(){if let monitor{NSEvent.removeMonitor(monitor)};monitor=nil}
 }
 
 @MainActor

@@ -329,32 +329,56 @@ import AppKit
         check(try ApplicationLauncher.readApplication(fileNamedURL, slot: 2).name == "Filename Fallback", "invisible bundle names fall back to the filename")
         let appKeys = KeybindingStore(defaults:appDefaults)
         let apps = ApplicationLauncher(defaults:appDefaults,shortcuts:appKeys,live:false)
-        var libraryOpenCount = 0
-        let applicationUI = ApplicationsWindow(launcher: apps, preferences: dockPreferences) { libraryOpenCount += 1 }
+        let host = LibraryWindow(store:settingsStore,registry:uiRegistry,preview:false,preferences:dockPreferences,launcher:apps)
+        defer { host.stop() }
+        let applicationUI = host.applications!
+        host.window.setFrame(NSRect(origin:.zero,size:host.window.minSize),display:false)
+        host.window.contentView?.layoutSubtreeIfNeeded()
+        let actions = [host.capture,host.restore,host.establish]
+        check(actions.allSatisfy { $0.frame.width >= $0.intrinsicContentSize.width - 1 } &&
+            host.establish.frame.maxX <= host.establish.superview!.bounds.maxX + 1, "all footer actions fit at minimum width")
+        let originalFrame = host.window.frame
+        host.search.stringValue = "B"; host.reload()
+        host.segments.selectedSegment = 0; host.changeSection()
+        check(host.section == .applications && applicationUI.view.window === host.window && host.search.isHiddenOrHasHiddenAncestor, "one window presents only Applications")
+        check(host.capture.superview === host.restore.superview && host.restore.superview === host.establish.superview, "layout actions share the footer")
         applicationUI.search.stringValue = "no such result"
         applicationUI.reload()
-        applicationUI.openSelected()
-        check(libraryOpenCount == 0, "empty app results do not open the library")
+        check(host.handle(arrow(36,[])) && host.section == .applications && host.task == nil, "empty results cannot restore a hidden layout")
         applicationUI.search.stringValue = "est"
         applicationUI.reload()
-        applicationUI.openSelected()
-        check(libraryOpenCount == 1 && applicationUI.window.title == "Window Factory Applications", "Establish Layout opens the library once without repurposing the app search")
+        check(applicationUI.layoutCommandSelected && host.handle(arrow(36,[])), "Return chooses Establish Layout")
+        check(host.section == .layouts && host.segments.selectedSegment == 1 && host.window.frame == originalFrame, "handoff uses the same window and frame")
+        check(host.search.stringValue == "B" && host.selected?.name == "B" && applicationUI.view.isHidden, "layout selection and filter survive")
         let repeatedReturn = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-            windowNumber: layoutUI.window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+            windowNumber: host.window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
             isARepeat: true, keyCode: 36)!
-        check(layoutUI.handle(repeatedReturn) && layoutUI.task == nil, "held Return cannot restore a layout after handoff")
-        defer { applicationUI.stop() }
+        check(host.handle(repeatedReturn) && host.task == nil, "held Return cannot restore a layout after handoff")
+        host.frozen = rowA; host.updateButtons()
+        host.segments.selectedSegment = 0; host.changeSection()
+        check(!host.segments.isEnabled && host.segments.selectedSegment == 1 && host.section == .layouts, "capture naming guards the active view")
+        host.cancelAction()
+        check(host.select(.applications) && applicationUI.search.stringValue.isEmpty, "returning starts a fresh app search")
+        host.task = Task { }
+        host.updateButtons()
+        check(!host.select(.layouts) && !host.segments.isEnabled, "active agent task blocks switching")
+        host.windowWillClose(Notification(name:NSWindow.willCloseNotification))
+        check(host.task?.isCancelled == false, "closing app search leaves agent work alone")
+        host.task = nil; host.updateButtons()
         let improvementUI = ImprovementsWindow(store:ImprovementStore(url:appRoot.appendingPathComponent("improvements.json"),version:"test",build:"64"),preferences:dockPreferences)
         for floating in [false,true,false] {
             dockPreferences.keepLibraryOnTop = floating
-            layoutUI.applyPreferences(); applicationUI.applyPreferences(); improvementUI.applyPreferences()
+            layoutUI.applyPreferences(); host.applyPreferences(); improvementUI.applyPreferences()
             let expected: NSWindow.Level = floating ? .floating : .normal
             check(layoutUI.window.level == expected,"picker follows keep-on-top preference")
-            check(applicationUI.window.level == layoutUI.window.level,"Applications can order in front of the picker at either level")
+            check(applicationUI.view.window?.level == expected,"Applications shares the main window level")
             check(improvementUI.window.level == layoutUI.window.level,"Improve Window Factory can order in front of the picker at either level")
         }
         check(apps.entries.count == 1 && apps.entries[0].isSearch && !apps.entries[0].enabled,"new Applications search command starts unassigned and disabled")
         let fixtureID = try apps.add(appURL)
+        host.select(.layouts); host.select(.applications)
+        check(applicationUI.selectedApp?.bundleID == "local.fixture.launch", "blank app search starts on a real app")
+        check(host.handle(arrow(126,[])) && applicationUI.layoutCommandSelected && host.selected?.name == "B", "app arrows do not move layout selection")
         check(try apps.add(appURL) == fixtureID && apps.entries.count == 2,"app picker identity deduplicates by bundle ID")
         let rexChord = ShortcutChord(key:17,modifiers:ShortcutChord.hyper,name:"T")
         try apps.setShortcut(rexChord,id:fixtureID)

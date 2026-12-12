@@ -16,11 +16,14 @@ final class AgentTools {
         return AgentTiling(enabled:tiling.enabled,paused:tiling.paused,busy:tiling.hasPendingWork,display:tiling.desktop?.display,space:tiling.desktop?.space,selected:tiling.selected,tiled:plan.frames.keys.sorted().map{AgentTile(windowID:$0,plannedFrame:plan.frames[$0]!,observedFrame:tiling.known[$0]?.frame)},floating:tiling.floating.sorted(),parked:tiling.suspended.sorted(),splits:plan.dividers.map{AgentSplit(id:$0.id,axis:$0.axis.rawValue,ratio:$0.ratio,region:$0.region)},gap:tiling.options.gap,margin:tiling.options.margin,axis:tiling.options.axis.rawValue,message:tiling.message,excluded:tiling.options.excluded.sorted(),undoAvailable:!tiling.originals.isEmpty)
     }
     func orderedNames()->[String]{LibraryPresentation.ordered(Array(library.store.catalog.recipes.values),savedOrder:library.preferences.layoutOrder,query:"").map(\.name)}
+    static func allowsApp(_ bundleID: String) -> Bool {
+        TilingEvents.allowed(bundleID) && bundleID != Bundle.main.bundleIdentifier
+    }
     func query(_ request: AgentRequest) async throws->AgentToolResult {
         switch request.command {
         case .apps:
             let running=Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-            let values=ApplicationsWindow.inventory(extra:apps.entries).filter{TilingEvents.allowed($0.bundleID) && $0.bundleID != Bundle.main.bundleIdentifier}.map{AgentApp(bundleID:$0.bundleID,name:$0.name,path:$0.path,running:running.contains($0.bundleID))}
+            let values=apps.searchInventory().filter{Self.allowsApp($0.bundleID)}.map{AgentApp(bundleID:$0.bundleID,name:$0.name,path:$0.path,running:running.contains($0.bundleID))}
             return AgentToolResult(apps:values)
         case .tilingStatus:return AgentToolResult(tiling:try snapshot())
         case .layoutExport:return AgentToolResult(catalog:library.store.catalog,names:orderedNames())

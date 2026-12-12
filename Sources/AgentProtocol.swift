@@ -3,6 +3,8 @@ import Foundation
 enum AgentCommand: String, Codable, CaseIterable {
   case status, capabilities, layouts, windows, capture, restore, establish, job, cancel
   case apps
+  case showApplications = "show-applications"
+  case showLayouts = "show-layouts"
   case improvements
   case improvementAgent = "improvement-agent"
   case improvementDispatch = "improvement-dispatch"
@@ -297,11 +299,17 @@ struct AgentDesktop: Codable {
 struct AgentWindow: Codable {
   let id: UInt32, pid: Int32, bundleID: String, appName: String, frame: Frame
 }
+struct AgentMainWindow: Codable {
+  let section: String
+  let visible: Bool, key: Bool, minimized: Bool, previewOpen: Bool
+  let selectedLayout: String?, selectedBundleID: String?, layoutCommandSelected: Bool
+}
 struct AgentStatus: Codable {
   let instanceID: UUID, agentAccess: Bool, accessibility: Bool, busy: Bool
   let desktops: [AgentDesktop]
   var stashedWindowIDs: [UInt32]?
   var lastSpaceMove: SpaceMoveDiagnosticReport? = nil
+  var mainWindow: AgentMainWindow?
 }
 struct AgentJob: Codable {
   let id: UUID, requestID: UUID, command: AgentCommand, name: String, context: AgentDesktop,

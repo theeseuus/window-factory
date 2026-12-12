@@ -5,6 +5,7 @@ enum AgentCLI {
     static let help = """
     Window Factory CLI (JSON; running app and Agent access required)
       window-factory status | capabilities | layouts | apps | tiling-status | layout-export
+      window-factory show-applications | show-layouts   (brings the shared window forward)
       window-factory improvement-codex-create-project --name NAME --repository PATH --request-id UUID
       window-factory improvement-codex-new-chat --codex-project SERVER_UUID --repository PATH --request-id UUID
       window-factory improvement-codex-projects

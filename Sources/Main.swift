@@ -11,7 +11,6 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
     private let newWindowHUD = GeometryHUD()
     var tiling: TilingFeature?
     var applications: ApplicationLauncher?
-    var applicationSearch: ApplicationsWindow?
     var library: LibraryWindow?
     var settings: SettingsWindow?
     var shortcutReference: ShortcutReferenceWindow?
@@ -79,9 +78,9 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
             settings = SettingsWindow(store:store,preferences:preferences,keybindings:bindings)
             settings?.systemCommands=system;shortcutReference?.systemCommands=system
             settings?.shortcutEditor.optionalCommands=optionalKeys;shortcutReference?.optionalCommands=optionalKeys
-            library = LibraryWindow(store:store,registry:registry,preview:preview,preferences:preferences)
-            settings?.onImport = { [weak self] in self?.library?.show(); self?.library?.importLayouts() }
-            settings?.onExport = { [weak self] in self?.library?.show(); self?.library?.exportLayouts() }
+            library = LibraryWindow(store:store,registry:registry,preview:preview,preferences:preferences,launcher:preview ? nil : appLauncher)
+            settings?.onImport = { [weak self] in if self?.library?.show() == true { self?.library?.importLayouts() } }
+            settings?.onExport = { [weak self] in if self?.library?.show() == true { self?.library?.exportLayouts() } }
             settings?.onReport = { [weak self] in self?.library?.showReport() }
             settings?.layoutActionsAvailable = { [weak self] in self?.library?.task == nil && self?.library?.frozen == nil }
             bindings?.changed = { [weak self] in self?.shortcutReference?.refresh(); self?.settings?.refresh(); self?.library?.applyPreferences(); self?.spaceIndicator?.refreshMenuShortcuts() }
@@ -90,19 +89,16 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
             settings?.onShortcuts = { [weak self] in self?.showShortcuts(nil) }
             library?.onSettings = { [weak self] in self?.showSettings(nil) }
             settings?.changed = { [weak self] in self?.library?.applyPreferences() }
-            if !preview, let layoutLibrary = library {
-                let search = ApplicationsWindow(launcher: appLauncher, preferences: preferences, openLibrary: layoutLibrary.show)
-                applicationSearch = search
-                appLauncher.searchRequested = { [weak self] in self?.toggleApplications() }
+            if !preview, let search = library?.applications {
+                appLauncher.searchRequested = { [weak self] in self?.library?.toggle(.applications) }
                 appLauncher.launchFailed = { [weak search] in search?.showError($0) }
                 appLauncher.blocked = { [weak self] in self?.library?.task != nil || self?.library?.frozen != nil || NSApp.modalWindow != nil }
                 appLauncher.changed = { [weak self] in self?.settings?.refresh();self?.shortcutReference?.refresh() }
                 for key in optionalKeys where key.definition.group == .library {key.changed = { [weak self] in self?.refreshOptionalCommandMenus() }}
                 settings?.applicationsEditor.connect(appLauncher);shortcutReference?.applications=appLauncher
-                library?.onApplications = { [weak self] in self?.showApplications(nil) };library?.applyPreferences()
                 appLauncher.restore()
                 let launchControls = LauncherControls(preferences:preferences); launcher = launchControls
-                launchControls.toggleLibrary = { [weak self] in self?.toggleLibrary() }
+                launchControls.toggleLibrary = { [weak self] in self?.library?.toggle(.layouts) }
                 launchControls.toggleShortcuts = { [weak self] in self?.toggleShortcuts() }
                 launchControls.changed = { [weak self,weak launchControls] in
                     for key in optionalKeys where key.definition.group == .library {do {try key.setOwnerEnabled(launchControls?.active == true)}catch{self?.library?.status.stringValue=error.localizedDescription}}
@@ -240,9 +236,8 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
         let key = NSApp.keyWindow
         let context: String
         if let key, key === settings?.window { context = "Settings" }
-        else if let key, key === library?.window { context = "Layout library" }
+        else if let key, key === library?.window { context = library?.section == .applications ? "Applications" : "Layout library" }
         else if let key, key === shortcutReference?.window { context = "Keyboard shortcuts" }
-        else if let key, key === applicationSearch?.window { context = "Applications" }
         else { context = "Menu bar / window controls" }
         improvements?.show(context:context)
     }
@@ -256,14 +251,6 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
         if launcher?.active == true { try? launcher?.enable() }
         settings?.refresh(); shortcutReference?.refresh()
     }
-    func toggleLibrary() {
-        guard let library else { return }
-        switch FactoryLaunchPolicy.libraryAction(visible:library.window.isVisible,key:library.window.isKeyWindow,active:NSApp.isActive,onActiveSpace:library.window.isOnActiveSpace,modal:NSApp.modalWindow != nil || library.window.attachedSheet != nil) {
-        case .show: library.show()
-        case .close: library.window.close()
-        case .ignore: break
-        }
-    }
     func toggleShortcuts() {
         guard let reference = shortcutReference else { return }
         let window = reference.window
@@ -271,14 +258,6 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
         case .show: reference.show()
         case .close: window.close()
         case .ignore: break
-        }
-    }
-    func toggleApplications() {
-        guard let search=applicationSearch else{return};let window=search.window
-        switch FactoryLaunchPolicy.libraryAction(visible:window.isVisible,key:window.isKeyWindow,active:NSApp.isActive,onActiveSpace:window.isOnActiveSpace,modal:NSApp.modalWindow != nil || window.attachedSheet != nil) {
-        case .show:search.show()
-        case .close:window.close()
-        case .ignore:break
         }
     }
     private func refreshOptionalCommandMenus() {
@@ -295,7 +274,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
     @objc func openFromDock(_ sender: Any?) { library?.show() }
     @objc func newCodexWindow(_ sender: Any?) { newWindow?.run("com.openai.codex") }
     @objc func showTiling(_ sender: Any?) { tiling?.toggle() }
-    @objc func showApplications(_ sender: Any?) { applicationSearch?.show() }
+    @objc func showApplications(_ sender: Any?) { library?.show(.applications) }
     @objc func showSwitcher(_ sender: Any?) { switcher?.toggle() }
     @objc func showShortcuts(_ sender: Any?) { shortcutReference?.show() }
     @objc func showSettings(_ sender: Any?) { settings?.show() }
@@ -306,7 +285,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
         library?.show();return true
     }
     func applicationDidBecomeActive(_ notification: Notification) { library?.updateButtons(); launcher?.refreshLoginState(); settings?.refresh() }
-    func applicationWillTerminate(_ notification: Notification) { improvementDispatcher?.stop(); systemCommands?.stop(); tilingShortcut?.stop();newWindowShortcut?.stop();newWindow?.stop();newWindowHUD.stop();tiling?.stop();applications?.stop();applicationSearch?.stop();agent?.stop(); launcher?.stop(); spaceIndicator?.stop(); spaceMove?.stop(); accordion?.stop(); switcher?.stop(); stash?.stop(); shortcutReference?.stop(); focus?.stop(); geometry?.stop(); library?.stop(); settings?.stop() }
+    func applicationWillTerminate(_ notification: Notification) { improvementDispatcher?.stop(); systemCommands?.stop(); tilingShortcut?.stop();newWindowShortcut?.stop();newWindow?.stop();newWindowHUD.stop();tiling?.stop();applications?.stop();agent?.stop(); launcher?.stop(); spaceIndicator?.stop(); spaceMove?.stop(); accordion?.stop(); switcher?.stop(); stash?.stop(); shortcutReference?.stop(); focus?.stop(); geometry?.stop(); library?.stop(); settings?.stop() }
 }
 
 @main

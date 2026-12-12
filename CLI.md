@@ -1,12 +1,12 @@
 # Window Factory CLI
 
-Version: 1.12
-Updated: 2026-11-02
+Version: 1.13
+Updated: 2026-12-12
 
 `scripts/window-factory` (or the installed binary with `--cli`) provides JSON access to the running app's layout, application, tiling and direct window operations.
-It does not open Window Factory’s library, confirmation panels or Settings,
-activate Window Factory, register shortcuts, start a second window-controller instance or grant
-permissions. Establish can open the requested target-app windows; macOS may still
+Only the explicit `show-applications` and `show-layouts` commands bring the main
+window forward. Inventory and operation commands remain headless. The CLI cannot
+register shortcuts, start a second controller or grant permissions. Establish can open the requested target-app windows; macOS may still
 request an adapter’s Automation permission if it has not already been granted.
 Window operations still need
 a logged-in macOS desktop session and the installed app's Accessibility access.
@@ -32,6 +32,8 @@ limit, short transport timeouts and at most eight connected clients.
 | --- | --- |
 | `status` | App instance ID, access state, Accessibility state, busy flag, active ordinary desktop/display IDs and visible frames |
 | `capabilities` | Supported command names and current status |
+| `show-applications` | Show Applications in the shared window and return status |
+| `show-layouts` | Show Layouts in the shared window and return status |
 | `layouts` | Saved recipes from the app's in-memory catalog |
 | `windows --display ID --space ID` | Eligible windows on that active desktop: IDs, process IDs, app identities and frames |
 | `capture --name NAME --display ID --space ID` | Capture and save through the existing capture service/store; replacement requires `--replace` |
@@ -45,6 +47,21 @@ ordinal printed in the menu bar. Desktop-modifying requests require both IDs. Im
 are local data operations and take neither ID. A changed
 or unavailable desktop produces `context_changed` and does not start an operation.
 The existing engine continues checking its context during execution.
+
+## Main window (build 77)
+
+`status`, `capabilities` and both show commands return `result.status.mainWindow`.
+It reports `section` (`applications` or `layouts`), `visible`, `key`, `minimized`
+and `previewOpen`. A closed window retains the last section. Only the visible
+section reports its selection through `selectedLayout`, `selectedBundleID`
+(subject to the same exclusions as `apps`) or `layoutCommandSelected` for
+**Establish Layout…**. Search text and unsaved capture names stay private.
+
+Show commands target the current desktop, take no desktop IDs or `--wait`,
+and return immediately with observed state. Focus may settle after activation.
+They never toggle the window closed, launch an app or apply a layout. They return
+`busy` during an operation, capture naming, shortcut recording or a modal dialog.
+Use `apps`, `layouts`, `app-open`, `restore` or `establish` for headless work.
 
 ## Extended controls (build 46)
 
