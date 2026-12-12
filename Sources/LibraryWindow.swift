@@ -33,6 +33,29 @@ final class LayoutTableView: NSTableView {
     }
 }
 
+// The ring marks the keyboard destination. Keep the selected segment on the
+// visible section until the user confirms, including with Keyboard Navigation off.
+@MainActor
+final class SectionControl: NSSegmentedControl {
+    override var acceptsFirstResponder: Bool { isEnabled }
+    var targetIndex = 0 {
+        didSet { noteFocusRingMaskChanged() }
+    }
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        targetIndex = selectedSegment == 0 ? 1 : 0
+        return true
+    }
+    override var focusRingMaskBounds: NSRect {
+        let width = bounds.width / 2
+        let left = (targetIndex == 0) == (userInterfaceLayoutDirection == .leftToRight)
+        return NSRect(x:left ? 0 : width,y:0,width:width,height:bounds.height).insetBy(dx:1,dy:1)
+    }
+    override func drawFocusRingMask() {
+        NSBezierPath(roundedRect:focusRingMaskBounds,xRadius:6,yRadius:6).fill()
+    }
+}
+
 @MainActor
 final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSMenuItemValidation {
     let window: NSWindow
@@ -44,7 +67,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     var onSettings: (() -> Void)?
     enum Section: String { case applications, layouts }
     private(set) var section: Section = .layouts
-    let segments = NSSegmentedControl(labels:["Applications","Layouts"], trackingMode:.selectOne, target:nil, action:nil)
+    let segments = SectionControl(labels:["Applications","Layouts"], trackingMode:.selectOne, target:nil, action:nil)
     let applications: ApplicationsView?
     private let layouts = NSStackView()
     let shortcutHints = NSTextField(labelWithString:"↑↓ Select   ↩ Restore   ⌘↩ Establish   ⌘N Capture   ⌘F Search   ⎋ Cancel/Close")
@@ -122,6 +145,8 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         if let applications {
             applications.openLayouts = { [weak self] in self?.select(.layouts) }
             applications.view.isHidden = true
+            segments.segmentDistribution = .fillEqually
+            segments.focusRingType = .exterior
             segments.selectedSegment = 1
             segments.target = self; segments.action = #selector(changeSection)
             segments.setAccessibilityLabel("Window Factory view")
@@ -178,7 +203,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         section = destination
         layouts.isHidden = section != .layouts
         applications?.view.isHidden = section != .applications
-        if window.isKeyWindow { focusSearch() }
+        if window.isKeyWindow || window.firstResponder === segments { focusSearch() }
         return true
     }
     @discardableResult
@@ -229,9 +254,19 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         quickLook.contentSize = NSSize(width:480,height:456/drawing.aspectRatio+24)
         quickLook.show(relativeTo:table.rect(ofRow:table.selectedRow),of:table,preferredEdge:.maxX)
     }
+    var focusedSection: Section? {
+        guard window.firstResponder === segments, segments.isEnabled else { return nil }
+        return segments.targetIndex == 0 ? .applications : .layouts
+    }
+    private var resultsHaveFocus: Bool {
+        guard let responder = window.firstResponder else { return false }
+        let field = section == .layouts ? search : applications?.search
+        let list = section == .layouts ? table : applications?.table
+        return responder === list || responder === field || responder === field?.currentEditor()
+    }
     var canQuickLookFromKeyboard: Bool {
         section == .layouts && task == nil && frozen == nil && selected != nil &&
-            (quickLook.isShown || window.firstResponder === table || search.stringValue.isEmpty)
+            (quickLook.isShown || window.firstResponder === table || (resultsHaveFocus && search.stringValue.isEmpty))
     }
     func updatePreviewAspect() {
         if let screen = window.screen ?? NSScreen.main { drawing.aspectRatio = screen.visibleFrame.width/screen.visibleFrame.height }
@@ -247,6 +282,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         guard window.isKeyWindow else { return false }
         if menuItem.action == #selector(focusSearch) { return canNavigate }
         guard section == .layouts else { return false }
+        if menuItem.action == #selector(restoreLayout), !resultsHaveFocus { return false }
         if menuItem.action == #selector(showReport) { return true }
         guard task == nil && frozen == nil else { return false }
         switch menuItem.action {
@@ -343,6 +379,36 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     }
     func tableViewSelectionDidChange(_ notification: Notification) { drawing.recipe = selected; updateButtons() }
     func controlTextDidChange(_ obj: Notification) { if obj.object as? NSSearchField === search { reload() } }
+    // Route before list commands. A pending segment must never restore a
+    // layout, invoke Quick Look, or launch the selected application.
+    private func handleSectionKey(_ event: NSEvent) -> Bool {
+        guard applications != nil, canNavigate, !quickLook.isShown else { return false }
+        let flags = event.modifierFlags.intersection([.command,.option,.control,.shift])
+        if event.keyCode == 48 && (flags.isEmpty || flags == .shift) {
+            if event.isARepeat { return true }
+            if resultsHaveFocus {
+                return window.makeFirstResponder(segments)
+            }
+            if focusedSection != nil {
+                if flags.isEmpty, section == .layouts, let next = table.nextValidKeyView, next !== segments {
+                    window.makeFirstResponder(next)
+                } else { focusSearch() }
+                return true
+            }
+        }
+        guard let target = focusedSection else { return false }
+        switch event.keyCode {
+        case 123,124:
+            guard flags.isEmpty else { return false }
+            let left = event.keyCode == 123
+            segments.targetIndex = left == (segments.userInterfaceLayoutDirection == .leftToRight) ? 0 : 1
+        case 49,36,76:
+            guard flags.isEmpty else { return event.keyCode != 49 }
+            if !event.isARepeat { select(target) }
+        default: return false
+        }
+        return true
+    }
     func handle(_ event: NSEvent) -> Bool {
         if event.keyCode == 53 {
             if section == .applications { window.close(); return true }
@@ -350,6 +416,15 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
             return true
         }
         if frozen != nil || task != nil { return false }
+        if handleSectionKey(event) { return true }
+        if focusedSection != nil { return false }
+        if let button = window.firstResponder as? NSButton {
+            if [36,76].contains(event.keyCode) && event.modifierFlags.intersection([.command,.option,.control,.shift]).isEmpty {
+                if !event.isARepeat { button.performClick(nil) }
+                return true
+            }
+            return false
+        }
         if section == .applications { return applications?.handle(event) ?? false }
         if event.keyCode == 49 && event.modifierFlags.intersection([.command,.option,.control,.shift]).isEmpty && canQuickLookFromKeyboard {
             if !event.isARepeat { toggleQuickLook() }; return true

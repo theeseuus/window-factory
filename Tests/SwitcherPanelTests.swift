@@ -354,7 +354,24 @@ import AppKit
             windowNumber: host.window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
             isARepeat: true, keyCode: 36)!
         check(host.handle(repeatedReturn) && host.task == nil, "held Return cannot restore a layout after handoff")
+        host.search.stringValue = ""; host.reload(select:"B")
+        for code: UInt16 in [49,36,76] {
+            host.window.makeFirstResponder(host.table)
+            check(host.handle(arrow(48,[])) && host.focusedSection == .applications, "Tab targets Applications from layout results")
+            check(!host.canQuickLookFromKeyboard && host.section == .layouts, "focus alone never switches or previews")
+            check(host.handle(repeatedReturn) && host.section == .layouts && host.task == nil, "held Return cannot confirm or restore")
+            check(host.handle(arrow(36,.command)) && host.task == nil, "pending section cannot establish a layout")
+            check(host.handle(arrow(code,[])) && host.section == .applications && host.task == nil, "confirm section without running layout actions")
+            host.window.makeFirstResponder(applicationUI.table)
+            check(host.handle(arrow(48,[])) && host.focusedSection == .layouts, "Tab targets Layouts from applications")
+            check(host.handle(arrow(123,[])) && host.focusedSection == .applications, "left arrow points to Applications")
+            check(host.handle(arrow(124,[])) && host.focusedSection == .layouts, "right arrow points to Layouts")
+            check(host.handle(arrow(code,[])) && host.section == .layouts && host.selected?.name == "B", "return to the same layout")
+        }
+        host.window.makeFirstResponder(host.table)
+        check(host.canQuickLookFromKeyboard && !host.handle(arrow(48,.control)), "preserve Quick Look and modified Tab")
         host.frozen = rowA; host.updateButtons()
+        check(!host.handle(arrow(48,[])), "capture naming keeps normal Tab navigation")
         host.segments.selectedSegment = 0; host.changeSection()
         check(!host.segments.isEnabled && host.segments.selectedSegment == 1 && host.section == .layouts, "capture naming guards the active view")
         host.cancelAction()

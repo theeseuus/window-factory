@@ -1,5 +1,16 @@
 # Source baseline
 
+## 2026-12-12 — keyboard section navigation, build 78
+
+- Tab from search or results now focuses the other section. Route Space,
+  Return and keypad Enter to that target before handling list shortcuts.
+  Keep Quick Look and Restore available from the layout list.
+- Report the pending keyboard destination separately from the visible section
+  in CLI status. Update the shortcut reference and usage guide.
+- Verified both directions on the installed app with synthetic keystrokes,
+  including left/right targeting, search focus and Quick Look dismissal.
+  No layout was applied and no target app was launched.
+
 ## 2026-12-12 — shared Applications and Layouts window, build 77
 
 - Keep search and layout management in one window so returning to Applications

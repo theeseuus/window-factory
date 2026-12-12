@@ -77,7 +77,7 @@ final class ShortcutReferenceWindow: NSObject {
             title+"\n"+rows.map{row($0.0,$0.1,$0.2)}.joined(separator:"\n")
         }
         sections.append(section("SWITCHER NAVIGATION",[("","↑ / ↓","Previous / next window"),("","← / →","Previous / next desktop"),("","Return / Enter","Select window"),("","Escape","Close")]))
-        sections.append(section("MAIN WINDOW",[("⇧⌘","A","Show Applications"),("⌘","F","Focus search")]))
+        sections.append(section("MAIN WINDOW",[("","Tab","Focus the other section"),("","← / →","Choose section"),("","Space / Return","Open focused section"),("⇧⌘","A","Show Applications"),("⌘","F","Focus search")]))
         sections.append(section("LAYOUT LIBRARY",[("","↑ / ↓","Select layout"),("","Space","Show / hide layout preview"),("⌥","↑ / ↓","Move layout up / down"),("","Return","Restore"),("⌘","Return","Establish"),("⌘","N","Capture"),("⌘","I","Import"),("⇧⌘","E","Export"),("⌘","Delete","Delete layout"),("","Escape","Cancel or close"),("⌘",",","Settings"),("⌘","W","Close window"),("⌘","Q","Quit Window Factory")]))
         sections.append(section("TILING PANEL",[("","↑ / ↓","Select window"),("","− / +","Resize selected split"),("","V / H","Side by side / top-bottom"),("","B","Balance"),("","S","Swap with next tile"),("","F","Float / rejoin"),("","P","Pause / resume"),("","Escape","Close panel")]))
         sections.append(section("MACOS DESKTOP NAVIGATION",[("⌃","← / →","Switch desktop (macOS)")]))

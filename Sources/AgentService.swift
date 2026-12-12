@@ -49,7 +49,9 @@ final class AgentService {
         let visible = window.isVisible && !window.isMiniaturized
         let apps = visible && library.section == .applications ? library.applications : nil
         let bundle = apps?.selectedApp?.bundleID
-        let main = AgentMainWindow(section:library.section.rawValue, visible:visible, key:window.isKeyWindow,
+        let main = AgentMainWindow(section:library.section.rawValue,
+            focusedSection:visible && window.isKeyWindow ? library.focusedSection?.rawValue : nil,
+            visible:visible, key:window.isKeyWindow,
             minimized:window.isMiniaturized, previewOpen:library.quickLook.isShown,
             selectedLayout:visible && library.section == .layouts ? library.selected?.name : nil,
             selectedBundleID:bundle.flatMap { AgentTools.allowsApp($0) ? $0 : nil },

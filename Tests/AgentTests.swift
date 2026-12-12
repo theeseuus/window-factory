@@ -68,6 +68,11 @@ import Darwin
         check(response.result?.status?.desktops.first?.space==42,"real same-user socket round trip returns structured desktop context")
         let main = response.result?.status?.mainWindow
         check(main?.section == "layouts" && main?.visible == false && main?.selectedLayout == nil, "status describes the closed window without exposing stale selection")
+        check(main?.focusedSection == nil, "a closed window has no keyboard destination")
+        var pending = main!
+        pending.focusedSection = "applications"
+        let reported = try JSONDecoder().decode(AgentMainWindow.self, from: JSONEncoder().encode(pending))
+        check(reported.focusedSection == "applications" && reported.section == "layouts", "pending keyboard destination is distinct from the active section")
         let commands = await call(AgentRequest(command:.capabilities)).result?.commands ?? []
         for verb in ["show-applications","show-layouts"] {
             let invocation = try AgentCLI.parse([verb])

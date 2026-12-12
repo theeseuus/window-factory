@@ -1,6 +1,6 @@
 # Usage and shortcuts
 
-Version: 1.13
+Version: 1.14
 Updated: 2026-12-12
 
 The library captures app identities and normalized window geometry. It does not
@@ -46,6 +46,11 @@ the corresponding shortcut. With Command+Space assigned to Applications and Tab
 mapped to Hyper, Command+Space goes to Applications and Tab+R goes to Layouts.
 Repeating the shortcut for the focused view closes the window. Shift+Command+A
 shows Applications from the Window menu. Command+F focuses the active search.
+
+From either search field or results list, tap Tab to focus the other section.
+Space, Return or keypad Enter opens the focused section and focuses its search.
+Left and Right change the target before you confirm. With a layout row focused,
+Space still previews it and Return still restores it.
 
 In Applications, type `est` and press Return to choose **Establish Layout…**.
 This switches to Layouts. Choose a layout and press Command+Return to establish

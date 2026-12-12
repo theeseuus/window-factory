@@ -1,6 +1,6 @@
 # Window Factory CLI
 
-Version: 1.13
+Version: 1.14
 Updated: 2026-12-12
 
 `scripts/window-factory` (or the installed binary with `--cli`) provides JSON access to the running app's layout, application, tiling and direct window operations.
@@ -52,7 +52,11 @@ The existing engine continues checking its context during execution.
 
 `status`, `capabilities` and both show commands return `result.status.mainWindow`.
 It reports `section` (`applications` or `layouts`), `visible`, `key`, `minimized`
-and `previewOpen`. A closed window retains the last section. Only the visible
+and `previewOpen`. Since build 78, `focusedSection` appears while the section
+control has keyboard focus. It identifies what Space or Return would open.
+`section` stays on the visible view until confirmation. Agents can use the
+existing show commands to select a view directly without sending keystrokes.
+A closed window retains the last section. Only the visible
 section reports its selection through `selectedLayout`, `selectedBundleID`
 (subject to the same exclusions as `apps`) or `layoutCommandSelected` for
 **Establish Layout…**. Search text and unsaved capture names stay private.

@@ -301,6 +301,7 @@ struct AgentWindow: Codable {
 }
 struct AgentMainWindow: Codable {
   let section: String
+  var focusedSection: String? = nil
   let visible: Bool, key: Bool, minimized: Bool, previewOpen: Bool
   let selectedLayout: String?, selectedBundleID: String?, layoutCommandSelected: Bool
 }
