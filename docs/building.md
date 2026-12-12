@@ -1,7 +1,7 @@
 # Building and updating
 
-Version: 1.0
-Updated: 2026-10-26
+Version: 1.1
+Updated: 2026-12-12
 
 Use the installed Apple Xcode SDK, Swift compiler and asset compiler. The native
 `.icon` source compiles to Assets.car and a legacy ICNS fallback. mise owns the
@@ -42,8 +42,31 @@ verify Accessibility, saved layouts/settings and the intended app behaviour.
 Use WINDOW_FACTORY_BUILD_DIR for an alternative generated-output directory and
 WINDOW_FACTORY_BUILD_NUMBER for a deliberate build-number change. Source may be
 in a File Provider checkout; signed app output should stay outside that checkout.
-Generated `.build` and cache output is disposable. Live catalogs, previous catalogs,
-installer backups and preferences are not development cache.
+
+## Development cleanup
+
+Tests reuse `.build/` in this checkout. Builds reuse
+`$XDG_CACHE_HOME/window-factory/build/` (by default
+`~/.cache/window-factory/build/`). Both contain compiler caches that can grow
+across SDK updates. Once builds and tests have stopped, you can discard the
+test output. Keep the build directory until you have installed and verified the
+candidate or deliberately abandoned it. After cleanup, build again before
+running the installer.
+
+Keep `~/.cache/window-factory/agent/` intact. The running app uses it for CLI
+communication. Preserve layouts, previous catalogs, preferences, evidence and
+installer backups. The installer manages rollback retention separately.
+
+For one-off desktop checks, use one private temporary directory per run.
+Record the result and retain any unique evidence before removing that run's
+scratch files. Preserve failed installation staging directories for recovery.
+
+Some tests use a unique preferences suite to exercise persistence. Clearing
+the suite can leave an empty plist on disk. Prefer in-memory fixtures for
+new tests that only need temporary state. Never clean preferences by matching
+the application name alone.
+
+## Distribution
 
 Notarized distribution and an automatic updater are separate work; these scripts
 provide an explicit local build/install path.

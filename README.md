@@ -1,6 +1,6 @@
 # Window Factory
 
-Version: 1.10
+Version: 1.11
 Updated: 2026-12-12
 
 <img src="Resources/WindowFactory.icon/Assets/WindowFactory.png" width="128" alt="Window Factory sculpted blue app icon">
@@ -24,6 +24,10 @@ Spaces. Built with Swift, AppKit and a small Objective-C system bridge.
   with reusable connection setup, CLI parity, delivery receipts and outcome notes.
 
 ## Getting started
+
+This standalone repository is the maintained source for Window Factory.
+Use this checkout for builds, updates, tests and CLI documentation. The
+embedded Swift copy in the archived Hammerspoon project is historical.
 
 There is no packaged public release yet. Build from source using Xcode's Apple
 SDK/Swift compiler and asset compiler (including Icon Composer support), plus the
