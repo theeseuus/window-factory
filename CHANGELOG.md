@@ -1,5 +1,12 @@
 # Source baseline
 
+## 2026-12-13 — Dock contrast and Capture label, build 80
+
+- Use opaque black to the edge of the app icon. Retain the system mask and
+  the original six blue panes.
+- Show Capture without an ellipsis in the Layout menu and library footer.
+  Command-N and the layout naming step are unchanged.
+
 ## 2026-12-13 — Settings sidebar and layout icon, build 79
 
 - Navigate Settings with a sidebar and arrow keys. Keep Shortcut Reference

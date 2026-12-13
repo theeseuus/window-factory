@@ -14,9 +14,9 @@ enum RenderIcon {
         NSGraphicsContext.current = context
         context.cgContext.translateBy(x: 0, y: 1024)
         context.cgContext.scaleBy(x: 1, y: -1)
-        NSGradient(starting: NSColor(srgbRed: 0.105, green: 0.12, blue: 0.13, alpha: 1),
-                   ending: NSColor(srgbRed: 0.065, green: 0.08, blue: 0.095, alpha: 1))!
-            .draw(in: NSRect(x: 0, y: 0, width: 1024, height: 1024), angle: 90)
+        let canvas = NSRect(x: 0, y: 0, width: 1024, height: 1024)
+        NSColor.black.setFill()
+        canvas.fill()
         PaneMark.draw(in: CGRect(x: 84, y: 136, width: 856, height: 752),
                       stroke: NSColor(srgbRed: 0, green: 0.46, blue: 1, alpha: 1),
                       fill: NSColor(srgbRed: 0.04, green: 0.17, blue: 0.29, alpha: 1),

@@ -197,7 +197,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
             editItem.submenu = edit; menu.addItem(editItem)
             let layoutItem = NSMenuItem(), layoutMenu = NSMenu(title:"Layout")
             let commands: [(String,Selector,String,NSEvent.ModifierFlags)] = [
-                ("Capture…",#selector(LibraryWindow.startCapture),"n",.command),
+                ("Capture",#selector(LibraryWindow.startCapture),"n",.command),
                 ("Restore",#selector(LibraryWindow.restoreLayout),"\r",[]),
                 ("Establish here",#selector(LibraryWindow.establishLayout),"\r",.command),
                 ("Search",#selector(LibraryWindow.focusSearch),"f",.command),

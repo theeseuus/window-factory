@@ -1,14 +1,16 @@
 # Window Factory icon
 
-Version: 1.1
+Version: 1.2
 Updated: 2026-12-13
 
-## Layout panes — build 79
+## Layout panes — builds 79 and 80
 
 The application and the Tiling sidebar symbol share the six rectangles in
 `Sources/PaneMark.swift`. The small template shares adjacent edges to keep
-the smallest two panes legible. The full-size master fills the graphite
-background through the corners so macOS can apply its own mask.
+the smallest two panes legible. Build 80 replaces the graphite gradient
+with opaque black through the corners for stronger contrast on a grey Dock.
+The Icon Composer background uses the same black. macOS applies the outer
+mask and highlights. Keep the pane arrangement and scale unchanged.
 
 To regenerate the committed PNG from the repository root, use the installed
 Apple toolchain.

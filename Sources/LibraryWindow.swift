@@ -75,7 +75,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     let status = NSTextField(wrappingLabelWithString:"")
     let name = NSTextField(), nameLabel = NSTextField(labelWithString:"Layout name")
     let save = NSButton(title:"Save",target:nil,action:nil)
-    let capture = NSButton(title:"Capture…",target:nil,action:nil)
+    let capture = NSButton(title:"Capture",target:nil,action:nil)
     let restore = NSButton(title:"Restore",target:nil,action:nil)
     let establish = NSButton(title:"Establish here",target:nil,action:nil)
     let delete = NSButton(title:"Delete…",target:nil,action:nil)
@@ -241,7 +241,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         shortcuts.toolTip = "Keyboard Shortcuts — " + preferences.shortcuts.chord(reference).actionHint
         delete.toolTip = "Delete layout — ⌘⌫"
         updatePreviewAspect()
-        capture.title = preferences.showShortcutHints ? "Capture…  ⌘N" : "Capture…"
+        capture.title = preferences.showShortcutHints ? "Capture  ⌘N" : "Capture"
         restore.title = preferences.showShortcutHints ? "Restore  ↩" : "Restore"
         establish.title = preferences.showShortcutHints ? "Establish here  ⌘↩" : "Establish here"
         save.title = preferences.showShortcutHints ? "Save  ↩" : "Save"

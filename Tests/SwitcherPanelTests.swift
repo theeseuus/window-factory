@@ -107,6 +107,13 @@ import AppKit
         let settingsStore = try LayoutStore(url:URL(fileURLWithPath:NSTemporaryDirectory()).appendingPathComponent("wf-settings-\(UUID().uuidString).json"))
         let uiRegistry = AdapterRegistry(schemaVersion:1,adapters:[])
         let layoutUI = LibraryWindow(store:settingsStore,registry:uiRegistry,preview:false,preferences:dockPreferences)
+        check(layoutUI.capture.title == "Capture  ⌘N" && layoutUI.capture.action == #selector(LibraryWindow.startCapture),
+              "Capture shows its shortcut and keeps its naming action")
+        dockPreferences.showShortcutHints = false
+        layoutUI.applyPreferences()
+        check(layoutUI.capture.title == "Capture", "Capture has no ellipsis with shortcut hints off")
+        dockPreferences.showShortcutHints = true
+        layoutUI.applyPreferences()
         let rowA = Recipe(name:"A",capturedAt:"fixture",windows:[])
         let rowB = Recipe(name:"B",capturedAt:"fixture",windows:[])
         layoutUI.filtered = [rowA,rowB]; layoutUI.table.reloadData()
