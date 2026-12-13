@@ -1,6 +1,6 @@
 # Window Factory
 
-Version: 1.13
+Version: 1.14
 Updated: 2026-12-13
 
 <img src="Resources/WindowFactory.icon/Assets/WindowFactory.png" width="128" alt="Window Factory six-pane app icon">
@@ -22,6 +22,8 @@ Spaces. Built with Swift, AppKit and a small Objective-C system bridge.
 - Use an optional same-user JSON CLI through the running app.
 - Save improvements for later or send directly to a configured Codex project chat,
   with reusable connection setup, CLI parity, delivery receipts and outcome notes.
+
+See the [roadmap](ROADMAP.md) for feature proposals and outstanding desktop checks.
 
 ## Getting started
 
