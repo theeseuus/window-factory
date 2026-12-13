@@ -86,7 +86,8 @@ final class ShortcutEditor: NSObject,NSTableViewDataSource,NSTableViewDelegate {
         groups.setAccessibilityLabel("Shortcut group"); groups.target = self; groups.action = #selector(changeGroup)
         enabled.target = self; enabled.action = #selector(toggleGroup)
         let header = NSStackView(views:[groups,NSView(),enabled]); header.spacing = 12
-        let command = NSTableColumn(identifier:NSUserInterfaceItemIdentifier("command")); command.title = "Command"; command.width = 360
+        let command = NSTableColumn(identifier:NSUserInterfaceItemIdentifier("command")); command.title = "Command"; command.width = 330
+        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         let key = NSTableColumn(identifier:NSUserInterfaceItemIdentifier("key")); key.title = "Shortcut"; key.width = 190
         table.addTableColumn(command); table.addTableColumn(key); table.rowHeight = 36
         table.dataSource = self; table.delegate = self; table.usesAlternatingRowBackgroundColors = false
@@ -148,12 +149,12 @@ final class ShortcutEditor: NSObject,NSTableViewDataSource,NSTableViewDelegate {
 }
 
 @MainActor
-final class SettingsWindow: NSObject,NSWindowDelegate,NSTabViewDelegate {
+final class SettingsWindow: NSObject,NSWindowDelegate {
     var systemCommands: SystemCommands?
     let window: NSWindow
     let preferences: FactoryPreferences
     let store: LayoutStore
-    let tabs = NSTabView()
+    let navigation = SettingsNavigation()
     let applicationsEditor = ApplicationsEditor()
     let shortcutEditor: ShortcutEditor
     var changed: (() -> Void)?
@@ -172,17 +173,25 @@ final class SettingsWindow: NSObject,NSWindowDelegate,NSTabViewDelegate {
     private let agentAccess = NSSwitch()
     private let dockIcon = NSSwitch(),indicatorEnabled = NSSwitch(),loginEnabled = NSSwitch(),floating = NSSwitch(),hints = NSSwitch()
     private let loginSettings = NSButton(title:"Login Items…",target:nil,action:nil)
-    private let access = NSTextField(labelWithString:"")
+    private let access = NSButton(title:"",target:nil,action:nil)
     private let importButton = NSButton(title:"Import…",target:nil,action:nil),exportButton = NSButton(title:"Export…",target:nil,action:nil),reportButton = NSButton(title:"Last Report…",target:nil,action:nil)
     private var monitor: Any?
     init(store: LayoutStore,preferences: FactoryPreferences,keybindings: KeybindingManager? = nil) {
         self.store = store; self.preferences = preferences; shortcutEditor = ShortcutEditor(manager:keybindings)
-        window = NSWindow(contentRect:NSRect(x:0,y:0,width:720,height:540),styleMask:[.titled,.closable,.resizable],backing:.buffered,defer:false)
+        let size = NSSize(width: 780, height: 552)
+        window = NSWindow(contentRect:NSRect(origin:.zero,size:size),styleMask:[.titled,.closable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
         super.init()
         window.title = "Window Factory Settings"; window.isReleasedWhenClosed = false; window.delegate = self
-        window.minSize = NSSize(width:660,height:460); window.collectionBehavior = [.moveToActiveSpace]
-        tabs.translatesAutoresizingMaskIntoConstraints = false; tabs.delegate = self; window.contentView!.addSubview(tabs)
-        NSLayoutConstraint.activate([tabs.leadingAnchor.constraint(equalTo:window.contentView!.leadingAnchor,constant:12),tabs.trailingAnchor.constraint(equalTo:window.contentView!.trailingAnchor,constant:-12),tabs.topAnchor.constraint(equalTo:window.contentView!.topAnchor,constant:12),tabs.bottomAnchor.constraint(equalTo:window.contentView!.bottomAnchor,constant:-12)])
+        window.contentMinSize = NSSize(width:740,height:528)
+        window.collectionBehavior = [.moveToActiveSpace]
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.titlebarSeparatorStyle = .none
+        navigation.install(in: window)
+        navigation.reference.target = self
+        navigation.reference.action = #selector(openShortcuts)
+        navigation.willChange = { [weak self] in self?.shortcutEditor.cancelRecording() }
+        navigation.didChange = { [weak self] in self?.refresh() }
         agentAccess.target = self; agentAccess.action = #selector(changeAgentAccess)
         dockIcon.target = self; dockIcon.action = #selector(changeDock)
         indicatorEnabled.target = self; indicatorEnabled.action = #selector(changeIndicator)
@@ -190,34 +199,78 @@ final class SettingsWindow: NSObject,NSWindowDelegate,NSTabViewDelegate {
         floating.target = self; floating.action = #selector(changePreferences)
         hints.target = self; hints.action = #selector(changePreferences)
         loginSettings.target = self; loginSettings.action = #selector(openLoginSettings); loginSettings.bezelStyle = .rounded
-        let permission = NSButton(title:"Accessibility Settings…",target:self,action:#selector(openAccess)); permission.bezelStyle = .rounded
-        let shortcuts = NSButton(title:"Shortcut Reference",target:self,action:#selector(openShortcuts)); shortcuts.bezelStyle = .rounded
-        let general = Self.page([Self.row("Dock icon",dockIcon),Self.row("Menu-bar indicator",indicatorEnabled),Self.row("Start at login",loginEnabled),loginSettings,Self.row("Keep library on top",floating),Self.row("Shortcuts on buttons",hints),Self.row("Agent access",agentAccess),Self.row("Accessibility",access),permission,shortcuts])
-        addTab("General",general); addTab("Shortcuts",shortcutEditor.view); addTab("Applications",applicationsEditor.view)
+        access.target = self
+        access.action = #selector(openAccess)
+        access.isBordered = false
+        access.imagePosition = .imageLeading
+        access.toolTip = "Accessibility Settings…"
         shortcutEditor.isEnabled = { [weak self] in self?.groupEnabled($0) ?? false }
         shortcutEditor.changeEnabled = { [weak self] in self?.changeGroup($0,enabled:$1) }
         for (button,action) in [(importButton,#selector(importLayouts)),(exportButton,#selector(exportLayouts)),(reportButton,#selector(lastReport))] { button.target = self; button.action = action; button.bezelStyle = .rounded }
         let folder = NSButton(title:"Show Layouts Folder",target:self,action:#selector(showFolder)); folder.bezelStyle = .rounded
-        addTab("Layouts",Self.page([importButton,exportButton,reportButton,folder]))
+        let layouts = Self.page([importButton,exportButton,reportButton,folder])
         let title = NSTextField(labelWithString:"Window Factory"); title.font = .systemFont(ofSize:20,weight:.semibold)
         let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "unknown",build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "unknown"
         let release = NSTextField(labelWithString:"Version \(version) (\(build))")
         let diagnostics = NSButton(title:"Diagnostics…",target:self,action:#selector(showDiagnostics)); diagnostics.bezelStyle = .rounded
-        addTab("About",Self.page([title,release,diagnostics]))
+        navigation.addPages([
+            .general: generalPage(), .shortcuts: shortcutEditor.view, .applications: applicationsEditor.view,
+            .layouts: layouts, .about: Self.page([title,release,diagnostics])
+        ])
         monitor = NSEvent.addLocalMonitorForEvents(matching:.keyDown) { [weak self] event in
             let handled = MainActor.assumeIsolated { guard let self,event.window === self.window,event.keyCode == 53,!self.shortcutEditor.isRecording else { return false }; self.window.close(); return true }
             return handled ? nil : event
         }
-        refresh()
+        window.setContentSize(size)
     }
-    func addTiling(_ view: NSView) { let item=NSTabViewItem(identifier:"Tiling");item.label="Tiling";item.view=view;let index=tabs.tabViewItems.firstIndex{$0.label == "About"} ?? tabs.numberOfTabViewItems;tabs.insertTabViewItem(item,at:index) }
-    private static func row(_ title: String,_ control: NSView) -> NSView {
-        let label = NSTextField(labelWithString:title); label.font = .systemFont(ofSize:13)
-        control.setAccessibilityLabel(title)
-        let row = NSStackView(views:[label,NSView(),control]); row.spacing = 20; row.alignment = .centerY
-        row.heightAnchor.constraint(greaterThanOrEqualToConstant:30).isActive = true
-        return row
+    func addTiling(_ view: NSView) { navigation.addPages([.tiling: view]) }
+
+    private func generalPage() -> NSView {
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 0
+        func section(_ title: String) {
+            let label = NSTextField(labelWithString: title)
+            label.font = .systemFont(ofSize: 15, weight: .semibold)
+            label.setAccessibilityRole(NSAccessibility.Role(rawValue: "AXHeading"))
+            if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(24, after: last) }
+            stack.addArrangedSubview(label)
+            stack.setCustomSpacing(4, after: label)
+        }
+        func row(_ title: String, _ control: NSControl, accessory: NSView? = nil) {
+            let label = NSTextField(labelWithString: title)
+            label.font = .systemFont(ofSize: 14)
+            control.setAccessibilityLabel(title)
+            let row = NSStackView(views: [label, NSView()])
+            row.alignment = .centerY
+            row.spacing = 12
+            if let accessory { row.addArrangedSubview(accessory) }
+            row.addArrangedSubview(control)
+            let divider = NSBox()
+            divider.boxType = .separator
+            stack.addArrangedSubview(row)
+            stack.addArrangedSubview(divider)
+            NSLayoutConstraint.activate([
+                row.heightAnchor.constraint(equalToConstant: 41),
+                row.widthAnchor.constraint(equalTo: stack.widthAnchor),
+                divider.widthAnchor.constraint(equalTo: stack.widthAnchor),
+                divider.heightAnchor.constraint(equalToConstant: 1)
+            ])
+        }
+        section("Startup")
+        row("Start at login", loginEnabled, accessory: loginSettings)
+        section("Appearance")
+        row("Dock icon", dockIcon)
+        row("Menu-bar indicator", indicatorEnabled)
+        row("Keep library on top", floating)
+        row("Shortcuts on buttons", hints)
+        section("Access")
+        row("Agent access", agentAccess)
+        row("Accessibility", access)
+        return Self.page([stack])
     }
+
     private static func page(_ views: [NSView]) -> NSView {
         let page = NSView(),stack = NSStackView(views:views); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false; page.addSubview(stack)
@@ -225,8 +278,6 @@ final class SettingsWindow: NSObject,NSWindowDelegate,NSTabViewDelegate {
         for view in views where view is NSStackView { view.widthAnchor.constraint(equalTo:stack.widthAnchor).isActive = true }
         return page
     }
-    private func addTab(_ title: String,_ view: NSView) { let item = NSTabViewItem(identifier:title); item.label = title; item.view = view; tabs.addTabViewItem(item) }
-    func tabView(_ tabView: NSTabView,didSelect tabViewItem: NSTabViewItem?) { shortcutEditor.cancelRecording(); refresh() }
     private func groupEnabled(_ group: ShortcutGroup) -> Bool {
         switch group { case .geometry:geometry?.active == true; case .focus:focus?.active == true; case .stash:stash?.active == true; case .switcher:switcher?.active == true; case .accordion:accordion?.active == true; case .spaces:spaceMove?.active == true; case .library:launcher?.active == true; case .system:systemCommands?.active == true }
     }
@@ -279,12 +330,20 @@ final class SettingsWindow: NSObject,NSWindowDelegate,NSTabViewDelegate {
         loginEnabled.state = launcher?.loginState == .enabled || launcher?.loginState == .requiresApproval ? .on : .off
         loginSettings.isHidden = launcher?.loginState != .requiresApproval && launcher?.loginResult == nil
         floating.state = preferences.keepLibraryOnTop ? .on : .off; hints.state = preferences.showShortcutHints ? .on : .off
-        access.stringValue = AXIsProcessTrusted() ? "Allowed" : "Not allowed"
+        let trusted = AXIsProcessTrusted()
+        let status = trusted ? "Allowed" : "Not allowed"
+        access.title = " " + status + "  ›"
+        access.setAccessibilityLabel("Accessibility Settings, " + status)
+        access.image = NSImage(systemSymbolName: trusted ? "checkmark.circle.fill" : "exclamationmark.circle.fill",
+                               accessibilityDescription: nil)?.withSymbolConfiguration(
+            .init(paletteColors: [.white, trusted ? .systemGreen : .systemOrange]))
+
         let available = layoutActionsAvailable?() == true
         importButton.isEnabled = available; exportButton.isEnabled = available; reportButton.isEnabled = onReport != nil
         shortcutEditor.refresh(); applicationsEditor.refresh()
     }
     func show() { launcher?.refreshLoginState(); window.level = preferences.keepLibraryOnTop ? .floating : .normal; refresh(); window.center(); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps:true) }
+    func windowDidBecomeKey(_ notification: Notification) { launcher?.refreshLoginState(); refresh() }
     func windowWillClose(_ notification: Notification) { shortcutEditor.cancelRecording() }
     func stop() { shortcutEditor.cancelRecording(); if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil }
 }

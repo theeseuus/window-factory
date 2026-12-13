@@ -1,7 +1,7 @@
 # Usage and shortcuts
 
-Version: 1.14
-Updated: 2026-12-12
+Version: 1.15
+Updated: 2026-12-13
 
 The library captures app identities and normalized window geometry. It does not
 capture window titles, URLs, document paths or application contents. Restore uses
@@ -92,8 +92,14 @@ positions uses session history. Restarting does not preserve the tree/undo sessi
 App constraints or changed desktop/display state can stop placement; do not treat
 an unfulfilled frame request as success.
 
-General Settings owns Agent access, Dock visibility, login startup and Accessibility
-status. The app cannot grant its own permissions. Agent access is off by default
+## Settings
+
+Select a section in the sidebar or use Up and Down while it has focus. Tab moves
+between controls. Shortcut Reference is available at the top of every section.
+General groups Start at login, appearance options and access controls. Select
+the Accessibility status to open its page in System Settings.
+
+The app cannot grant its own permissions. Agent access is off by default
 and explicitly authorizes same-user processes; it is not an agent identity system.
 See [the CLI reference](../CLI.md) before using mutation commands.
 

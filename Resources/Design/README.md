@@ -1,9 +1,30 @@
 # Window Factory icon
 
-Version: 1.0
-Updated: 2026-10-26
+Version: 1.1
+Updated: 2026-12-13
 
-The installed icon is **Sculpted blue**. Build 48 uses the native
+## Layout panes — build 79
+
+The application and the Tiling sidebar symbol share the six rectangles in
+`Sources/PaneMark.swift`. The small template shares adjacent edges to keep
+the smallest two panes legible. The full-size master fills the graphite
+background through the corners so macOS can apply its own mask.
+
+To regenerate the committed PNG from the repository root, use the installed
+Apple toolchain.
+
+```fish
+mkdir -p .build
+xcrun swiftc -swift-version 6 Sources/PaneMark.swift scripts/render-icon.swift -o .build/render-icon
+.build/render-icon Resources/WindowFactory.icon/Assets/WindowFactory.png
+```
+
+The build still compiles the Icon Composer document and its ICNS fallback.
+Check the compiled result at Finder and Dock sizes as well as the source PNG.
+
+## Sculpted blue — build 48
+
+Build 48 used the native
 `../WindowFactory.icon` document with Apple's asset compiler (`actool`) to generate
 `Assets.car` for current macOS and `WindowFactory.icns` as the legacy fallback.
 Both `CFBundleIconName` and `CFBundleIconFile` identify `WindowFactory`.
@@ -12,7 +33,7 @@ The owner explicitly approved precise local transparency cleanup on 2026-10-25
 after the image tool retained stray external pixels. `../../scripts/clean-icon.swift`
 uses the original `pane-sculpted-concept.png`, trims only the outer contour with
 an antialiased squircle mask and independently verifies the saved PNG. The
-unchanged cleaned artwork now lives at
+cleaned artwork was packaged at
 `../WindowFactory.icon/Assets/WindowFactory.png`; the original concept is retained.
 
 The native icon document was created in Apple's Icon Composer after the owner

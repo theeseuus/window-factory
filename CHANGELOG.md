@@ -1,5 +1,15 @@
 # Source baseline
 
+## 2026-12-13 — Settings sidebar and layout icon, build 79
+
+- Navigate Settings with a sidebar and arrow keys. Keep Shortcut Reference
+  available at the top of each pane. Group General into Startup, Appearance
+  and Access, with a direct link from the Accessibility status.
+- Share the six-pane layout between the graphite app icon and the Tiling
+  symbol. Keep the menu-bar desktop number, shortcuts and CLI unchanged.
+- Checked all six panes offscreen in light and dark appearances, including
+  navigation and sizing. The signed build has not had a live desktop trial.
+
 ## 2026-12-12 — keyboard section navigation, build 78
 
 - Tab from search or results now focuses the other section. Route Space,

@@ -1,9 +1,9 @@
 # Window Factory
 
-Version: 1.11
-Updated: 2026-12-12
+Version: 1.12
+Updated: 2026-12-13
 
-<img src="Resources/WindowFactory.icon/Assets/WindowFactory.png" width="128" alt="Window Factory sculpted blue app icon">
+<img src="Resources/WindowFactory.icon/Assets/WindowFactory.png" width="128" alt="Window Factory six-pane app icon">
 
 A native macOS app for saving window layouts and working with windows across
 Spaces. Built with Swift, AppKit and a small Objective-C system bridge.

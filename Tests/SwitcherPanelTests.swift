@@ -191,8 +191,9 @@ import AppKit
         check(FactoryPreferences(defaults:dockDefaults).layoutOrder == orderBeforeSelection,"keyboard ordering uses the same persisted order as dragging")
         let settings = SettingsWindow(store:settingsStore,preferences:FactoryPreferences())
         settings.refresh(); settings.window.contentView!.layoutSubtreeIfNeeded()
-        let settingsTabs = settings.window.contentView!.subviews.compactMap{$0 as? NSTabView}.first!
-        check(settingsTabs.tabViewItems.map(\.label) == ["General","Shortcuts","Applications","Layouts","About"],"Settings separates preferences, shortcuts, data and app information")
+        let nav = settings.navigation
+        check(nav.panes == [.general,.shortcuts,.applications,.layouts,.about], "preview omits unavailable tiling controls")
+        check(nav.current == .general && nav.sidebar.selectedRow == 0, "General selected on first open")
         check(settings.window.frame.height<=(NSScreen.main?.visibleFrame.height ?? 2000),"Settings fits usable display height")
         try ShortcutValidation.validate([:])
         let definitions = ShortcutDefinition.all
@@ -262,15 +263,46 @@ import AppKit
         let damaged = KeybindingStore(defaults:dockDefaults)
         check(damaged.loadError != nil && damaged.chord(library) == library.standard,"invalid saved data safely uses defaults")
         func allViews(_ root: NSView) -> [NSView] { [root]+root.subviews.flatMap{allViews($0)} }
-        let general = settingsTabs.tabViewItems[0].view!,about = settingsTabs.tabViewItems[3].view!
-        check(allViews(general).compactMap{$0 as? NSButton}.contains{$0.title == "Accessibility Settings…"},"Accessibility lives in General")
-        check(allViews(general).compactMap{$0 as? NSButton}.contains{$0.title == "Shortcut Reference"},"shortcut reference lives in General")
-        let aboutPageForButtons=settingsTabs.tabViewItems.first{$0.label == "About"}!.view!
-        check(!allViews(aboutPageForButtons).compactMap{$0 as? NSButton}.contains{$0.title == "Shortcut Reference"},"About is limited to app information")
-        settings.addTiling(NSView())
-        check(settingsTabs.tabViewItems.map(\.label)==["General","Shortcuts","Applications","Layouts","Tiling","About"],"About remains far right after Tiling is attached")
-
-        check(!allViews(about).compactMap{$0 as? NSButton}.contains{$0.title == "Accessibility Settings…"},"About does not duplicate permission controls")
+        let general = nav.page(.general)!
+        let labels = allViews(general).compactMap { ($0 as? NSTextField)?.stringValue }
+        check(["Startup","Appearance","Access"].allSatisfy(labels.contains), "General groups related controls")
+        check(allViews(general).compactMap { $0 as? NSSwitch }.count == 6, "all six General switches remain available")
+        let access = allViews(general).compactMap { $0 as? NSButton }.first { $0.toolTip == "Accessibility Settings…" }
+        check(access?.action != nil && access?.image != nil, "General permission status opens Accessibility Settings")
+        let tiling = TilingSettings(options: TilingOptions(defaults: dockDefaults))
+        settings.addTiling(tiling.view)
+        check(nav.panes == [.general,.shortcuts,.applications,.layouts,.tiling,.about], "About remains last after Tiling is attached")
+        check(nav.panes.allSatisfy { $0.image != nil } && nav.panes[4].image?.isTemplate == true, "every pane has a symbol, Tiling uses a template")
+        let panes = PaneMark.panes(in: NSRect(x:0,y:0,width:4,height:4))
+        check(panes.count == 6 && panes.map { $0.width * $0.height } == [2,1,1,4,4,4], "Tiling and app artwork retain the six-pane arrangement")
+        var opens = 0
+        settings.onShortcuts = { opens += 1 }
+        let minimum = settings.window.contentMinSize
+        settings.window.setContentSize(minimum)
+        func sidebarArrow(down: Bool) {
+            let text = String(UnicodeScalar(down ? NSDownArrowFunctionKey : NSUpArrowFunctionKey)!)
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: settings.window.windowNumber,
+                context: nil, characters: text, charactersIgnoringModifiers: text,
+                isARepeat: false, keyCode: down ? 125 : 126)!
+            nav.sidebar.keyDown(with: event)
+        }
+        for pane in nav.panes {
+            settings.window.contentView!.layoutSubtreeIfNeeded()
+            check(settings.window.contentView!.bounds.size == minimum, "pane changes preserve the minimum window size")
+            check(nav.current == pane && nav.heading.stringValue == pane.rawValue, "native down arrow selects "+pane.rawValue)
+            check(nav.page(pane)?.window === settings.window && nav.reference.window === settings.window, "active pane and persistent reference attached")
+            check(nav.panes.filter { nav.page($0)?.window != nil } == [pane], "inactive panes removed from focus loop")
+            if pane != .about { sidebarArrow(down: true) }
+        }
+        nav.reference.performClick(nil)
+        check(opens == 1, "persistent toolbar action opens shortcut reference from About")
+        sidebarArrow(down: false)
+        check(nav.current == .tiling && tiling.session.window === settings.window, "Up returns to the connected tiling controls")
+        nav.sidebar.selectRowIndexes(IndexSet(integer:0),byExtendingSelection:false)
+        settings.window.contentView!.layoutSubtreeIfNeeded()
+        check(access.map { general.bounds.contains(general.convert($0.bounds, from: $0)) } == true, "Access fits minimum Settings size")
+        check(!settings.window.isVisible, "navigating the fixture never opens Settings")
         let reference = ShortcutReferenceWindow(preferences:dockPreferences)
         reference.refresh(); reference.window.contentView!.layoutSubtreeIfNeeded()
         let referenceText = allViews(reference.window.contentView!).compactMap{$0 as? NSTextView}.first!
