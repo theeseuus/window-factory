@@ -48,8 +48,10 @@ final class LayoutRowView: NSTableCellView {
     let icons = NSStackView()
     let dragGrip = NSImageView()
     let nameLabel: NSTextField
+    let recorder: ShortcutRecorder?
     static let visibleAppLimit = 4
-    init(recipe: Recipe,aspectRatio: Double = 1.6,canReorder: Bool = true,iconForBundle: (String)->NSImage?) {
+    init(recipe: Recipe,aspectRatio: Double = 1.6,canReorder: Bool = true,recorder: ShortcutRecorder? = nil,iconForBundle: (String)->NSImage?) {
+        self.recorder = recorder
         apps = LayoutRowApp.apps(in:recipe); thumbnail = LayoutThumbnailView(recipe:recipe)
         thumbnail.aspectRatio = aspectRatio
         nameLabel = NSTextField(labelWithString:recipe.name)
@@ -85,13 +87,23 @@ final class LayoutRowView: NSTableCellView {
             icons.addArrangedSubview(overflow)
         }
         for view in [thumbnail,nameLabel,icons,dragGrip] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
+        if let recorder {
+            recorder.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(recorder)
+            NSLayoutConstraint.activate([
+                recorder.widthAnchor.constraint(equalToConstant:134),
+                recorder.heightAnchor.constraint(equalToConstant:28),
+                recorder.trailingAnchor.constraint(equalTo:dragGrip.leadingAnchor,constant:-8),
+                recorder.centerYAnchor.constraint(equalTo:centerYAnchor)
+            ])
+        }
         NSLayoutConstraint.activate([
             thumbnail.leadingAnchor.constraint(equalTo:leadingAnchor,constant:6),thumbnail.centerYAnchor.constraint(equalTo:centerYAnchor),
             thumbnail.widthAnchor.constraint(equalToConstant:84),thumbnail.heightAnchor.constraint(equalToConstant:52),
-            nameLabel.leadingAnchor.constraint(equalTo:thumbnail.trailingAnchor,constant:10),nameLabel.trailingAnchor.constraint(equalTo:dragGrip.leadingAnchor,constant:-8),
+            nameLabel.leadingAnchor.constraint(equalTo:thumbnail.trailingAnchor,constant:10),nameLabel.trailingAnchor.constraint(equalTo:recorder?.leadingAnchor ?? dragGrip.leadingAnchor,constant:-8),
             nameLabel.topAnchor.constraint(equalTo:topAnchor,constant:10),
             icons.leadingAnchor.constraint(equalTo:nameLabel.leadingAnchor),icons.topAnchor.constraint(equalTo:nameLabel.bottomAnchor,constant:6),
-            icons.trailingAnchor.constraint(lessThanOrEqualTo:dragGrip.leadingAnchor,constant:-8),
+            icons.trailingAnchor.constraint(lessThanOrEqualTo:recorder?.leadingAnchor ?? dragGrip.leadingAnchor,constant:-8),
             dragGrip.trailingAnchor.constraint(equalTo:trailingAnchor,constant:-10),dragGrip.centerYAnchor.constraint(equalTo:centerYAnchor),
             dragGrip.widthAnchor.constraint(equalToConstant:10),dragGrip.heightAnchor.constraint(equalToConstant:18)
         ])

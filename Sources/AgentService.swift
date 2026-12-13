@@ -43,7 +43,7 @@ final class AgentService {
     }
     func restorePreference() throws {if preferences.agentAccessEnabled {try setEnabled(true)}}
     func stop() {enabled=false;generation=UUID();listener.stop();if activeJob != nil {library.task?.cancel()}}
-    private var busy: Bool {library.task != nil || library.frozen != nil || extraBusy()}
+    private var busy: Bool {library.task != nil || library.frozen != nil || library.editingLayout || extraBusy()}
     private func status() -> AgentStatus {
         let window = library.window
         let visible = window.isVisible && !window.isMiniaturized
@@ -67,7 +67,10 @@ final class AgentService {
             var payload=AgentPayload()
             switch decoded.command {
             case .status: payload.status=status()
-            case .capabilities: payload.commands=AgentCommand.allCases.filter{$0 != .improvementDispatch}.map(\.rawValue);payload.status=status()
+            case .capabilities:
+                payload.windowActions = AgentRequest.windowActions
+                payload.commands = AgentCommand.allCases.filter{$0 != .improvementDispatch}.map(\.rawValue)
+                payload.status = status()
             case .showApplications, .showLayouts:
                 let section: LibraryWindow.Section = decoded.command == .showApplications ? .applications : .layouts
                 guard !busy, ShortcutRecorder.current?.isRecording != true, library.canNavigate else {
@@ -77,7 +80,9 @@ final class AgentService {
                     throw AgentFailure("unavailable", "The requested view is unavailable.")
                 }
                 payload.status = status()
-            case .layouts: payload.layouts=library.store.catalog.recipes.values.sorted{$0.name.localizedStandardCompare($1.name) == .orderedAscending}
+            case .layouts:
+                payload.layoutShortcuts = library.layoutKeys?.info ?? []
+                payload.layouts = library.store.catalog.recipes.values.sorted{$0.name.localizedStandardCompare($1.name) == .orderedAscending}
             case .windows:
                 guard backend.accessibility() else {throw AgentFailure("accessibility_required","Window Factory needs Accessibility access for live windows.")}
                 let context=try backend.context(decoded)

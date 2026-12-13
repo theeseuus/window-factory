@@ -12,10 +12,10 @@ final class SpaceMoveInputObserver {
     private(set) var otherKeyObserved=false
     private(set) var moveKeyObserved=false
     var available: Bool { tap.map{CGEvent.tapIsEnabled(tap:$0)} ?? false }
-    init(trace: SpaceMoveDiagnostics) {
+    init(trace: SpaceMoveDiagnostics, sendKeys: [ShortcutChord]) {
         self.trace=trace
         let store=KeybindingStore(defaults:.standard)
-        chords=ShortcutDefinition.all.filter{$0.group == .spaces}.map{store.chord($0)}
+        chords=ShortcutDefinition.all.filter{$0.group == .spaces}.map{store.chord($0)} + sendKeys
         tap=CGEvent.tapCreate(tap:.cgSessionEventTap,place:.headInsertEventTap,options:.listenOnly,
             eventsOfInterest:CGEventMask(1)<<CGEventType.keyDown.rawValue,callback:{ _,type,event,context in
                 MainActor.assumeIsolated {

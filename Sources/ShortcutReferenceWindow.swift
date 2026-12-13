@@ -45,6 +45,7 @@ final class ShortcutReferenceWindow: NSObject {
             return handled ? nil : event
         }
     }
+    weak var layoutKeys: LayoutShortcuts?
     var applications: ApplicationLauncher?
     func refresh() {
         let states: [ShortcutGroup:Bool] = [.geometry:geometry?.active == true,.focus:focus?.active == true,.stash:stash?.active == true,.switcher:switcher?.active == true,.accordion:accordion?.active == true,.spaces:spaceMove?.active == true,.library:launcher?.active == true,.system:systemCommands?.active == true]
@@ -72,13 +73,17 @@ final class ShortcutReferenceWindow: NSObject {
             }
             sections.append("APPLICATIONS\n"+(rows.isEmpty ? "No application shortcuts" : rows.joined(separator:"\n")))
         }
+        if let entries = layoutKeys?.info, !entries.isEmpty {
+            let rows = entries.map { row($0.chord.modifierLabel,$0.chord.name,$0.name + ($0.active ? "" : " [Off]")) }
+            sections.append("ESTABLISH LAYOUT\n" + rows.joined(separator:"\n"))
+        }
         sections.append("Stashed windows in this app session: \(stash?.count ?? 0)")
         func section(_ title: String,_ rows: [(String,String,String)]) -> String {
             title+"\n"+rows.map{row($0.0,$0.1,$0.2)}.joined(separator:"\n")
         }
         sections.append(section("SWITCHER NAVIGATION",[("","↑ / ↓","Previous / next window"),("","← / →","Previous / next desktop"),("","Return / Enter","Select window"),("","Escape","Close")]))
         sections.append(section("MAIN WINDOW",[("","Tab","Focus the other section"),("","← / →","Choose section"),("","Space / Return","Open focused section"),("⇧⌘","A","Show Applications"),("⌘","F","Focus search")]))
-        sections.append(section("LAYOUT LIBRARY",[("","↑ / ↓","Select layout"),("","Space","Show / hide layout preview"),("⌥","↑ / ↓","Move layout up / down"),("","Return","Restore"),("⌘","Return","Establish"),("⌘","N","Capture"),("⌘","I","Import"),("⇧⌘","E","Export"),("⌘","Delete","Delete layout"),("","Escape","Cancel or close"),("⌘",",","Settings"),("⌘","W","Close window"),("⌘","Q","Quit Window Factory")]))
+        sections.append(section("LAYOUT LIBRARY",[("","↑ / ↓","Select layout"),("","Space","Show / hide layout preview"),("⌥","↑ / ↓","Move layout up / down"),("","Return","Restore"),("⌘","Return","Establish"),("⌘","N","Capture"),("⌘","I","Import"),("⇧⌘","E","Export"),("","Delete","Clear shortcut while recording"),("⌘","Delete","Delete layout"),("","Escape","Cancel or close"),("⌘",",","Settings"),("⌘","W","Close window"),("⌘","Q","Quit Window Factory")]))
         sections.append(section("TILING PANEL",[("","↑ / ↓","Select window"),("","− / +","Resize selected split"),("","V / H","Side by side / top-bottom"),("","B","Balance"),("","S","Swap with next tile"),("","F","Float / rejoin"),("","P","Pause / resume"),("","Escape","Close panel")]))
         sections.append(section("MACOS DESKTOP NAVIGATION",[("⌃","← / →","Switch desktop (macOS)")]))
         text.string = sections.joined(separator:"\n\n")

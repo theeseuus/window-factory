@@ -31,23 +31,31 @@ enum SpaceMovement {
         }
         throw FactoryError("Moved and followed, but stable foreground window focus was not confirmed.")
     }
-    @MainActor static func perform(_ plan: SpaceMovePlan,
+    @MainActor static func perform(_ plan: SpaceMovePlan, followWindow: Bool = true,
         check: (SpaceMovePhase) throws -> Void,move: () -> Bool,
         membership: () throws -> [UInt64],follow: () -> Bool,
         destinationVisible: () throws -> Bool,finish: () async throws -> Void,
         pause: () async throws -> Void = { try await Task.sleep(for:.milliseconds(40)) }) async throws {
         try Task.checkCancellation(); try check(.beforeMove)
         guard move() else { throw FactoryError("Space move was not dispatched; no follow requested.") }
+        let requiredSamples = followWindow ? 2 : 6
         var matches = 0
         for _ in 0..<40 {
             try Task.checkCancellation(); try check(.membership)
             let ids = try membership()
             guard ids == [plan.source] || ids == [plan.destination] else { throw FactoryError("Window membership changed unexpectedly; follow stopped.") }
             matches = ids == [plan.destination] ? matches+1 : 0
-            if matches == 2 { break }
+            if matches == requiredSamples { break }
             try await pause()
         }
-        guard matches == 2 else { throw FactoryError("Window move was not confirmed; desktop left unchanged.") }
+        guard matches == requiredSamples else { throw FactoryError("Window move was not confirmed.") }
+        // Send stops here. Membership checks also verify the original desktop is
+        // still active. Never select a Space or raise the departing window.
+        if !followWindow {
+            try Task.checkCancellation()
+            try check(.membership)
+            return
+        }
         try check(.beforeFollow)
         guard follow() else { throw FactoryError("Window moved, but following the destination was not dispatched.") }
         matches = 0

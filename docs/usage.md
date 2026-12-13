@@ -1,6 +1,6 @@
 # Usage and shortcuts
 
-Version: 1.15
+Version: 1.16
 Updated: 2026-12-13
 
 The library captures app identities and normalized window geometry. It does not
@@ -15,6 +15,18 @@ Option+Up/Down orders the selected row by keyboard. Space toggles its proportion
 Quick Look preview when the list has focus. Return restores, Command+Return
 establishes, Command+N captures, Command+Delete asks for deletion, Command+comma
 opens Settings and Escape cancels/closes. Context menus offer row actions.
+
+Click a layout name to edit it. Return or clicking away saves the name.
+Escape cancels. Empty names and duplicates leave the original intact. Renaming
+keeps the row position, shortcut and saved windows.
+
+Click the shortcut area just before the drag grip to record a global shortcut
+for **Establish** on the current desktop. Hover to see Record… on an empty row.
+During recording, Delete clears just that binding and Escape cancels. Both
+editors are also available from the Layout menu and the row's context menu.
+Keyboard Shortcuts lists assigned layouts. The Library toggle controls their
+activation. Up to 64 layout shortcuts are stored locally outside the catalog.
+Deleting a layout releases its shortcut. Importing a layout never assigns one.
 
 Global defaults use Hyper = Control+Option+Command. A remapper may translate held
 Tab to Hyper, but Window Factory receives the ordinary modifier chord. The default
@@ -31,7 +43,7 @@ group.
 | Stash | Hyper+S stash/restore; restore saved stashes before quitting. |
 | Switcher | Hyper+W opens/closes; arrows navigate windows/desktop groups, Return/Enter selects, Escape cancels. |
 | Accordion | Hyper+Shift+S, with the anchor frontmost. |
-| Spaces | Hyper+Left/Right moves and follows the focused window; native Control+Left/Right remains macOS navigation. |
+| Spaces | Hyper+Left/Right moves and follows the focused window. Hyper+Shift+Left/Right sends it and leaves you here. Control+Left/Right remains available for desktop navigation. |
 
 Applications search, app launching, New Codex Window and Tiling controls have
 configurable optional bindings. Personal assigned bindings are not universal
@@ -123,6 +135,15 @@ No launcher extension or third-party app is needed. Release an old assignment in
 another shortcut owner before recording the same chord here. System actions are
 not exposed through Agent access. Sleep is tested only through injected effects;
 a live sleep/wake check is owner-controlled.
+
+## Sending a window
+
+With Tab mapped to Hyper, press **Tab+Shift+Left** or **Tab+Shift+Right** to
+send the focused window to the previous or next ordinary desktop on its display.
+The commands skip fullscreen Spaces and stop at either end. Send verifies the
+window arrived and the source desktop stayed active. It requests no desktop
+switch or focus on the destination. Edit either shortcut under Settings →
+Shortcuts → Spaces. If a default is taken, the existing shortcut keeps priority.
 
 ## Partial Space moves
 

@@ -1,7 +1,7 @@
 # Window Factory CLI
 
-Version: 1.14
-Updated: 2026-12-12
+Version: 1.15
+Updated: 2026-12-13
 
 `scripts/window-factory` (or the installed binary with `--cli`) provides JSON access to the running app's layout, application, tiling and direct window operations.
 Only the explicit `show-applications` and `show-layouts` commands bring the main
@@ -31,10 +31,10 @@ limit, short transport timeouts and at most eight connected clients.
 | Command | Result |
 | --- | --- |
 | `status` | App instance ID, access state, Accessibility state, busy flag, active ordinary desktop/display IDs and visible frames |
-| `capabilities` | Supported command names and current status |
+| `capabilities` | Supported command names, `result.windowActions` and current status |
 | `show-applications` | Show Applications in the shared window and return status |
 | `show-layouts` | Show Layouts in the shared window and return status |
-| `layouts` | Saved recipes from the app's in-memory catalog |
+| `layouts` | Saved recipes and `result.layoutShortcuts` with `name`, `chord` and `active` for assigned layouts |
 | `windows --display ID --space ID` | Eligible windows on that active desktop: IDs, process IDs, app identities and frames |
 | `capture --name NAME --display ID --space ID` | Capture and save through the existing capture service/store; replacement requires `--replace` |
 | `restore --name NAME --display ID --space ID` | Reuse the existing Coordinator to place matching windows |
@@ -80,12 +80,24 @@ They require explicit active display/Space IDs, including catalog mutations.
 | `new-window --bundle-id ID` | One reviewed adapter creation on the requested current desktop; app must already be running |
 | `tiling-status` | Session target/state, selected/tiled/floating/parked IDs, split UUIDs/ratios, options, exclusions and undo availability |
 | `tiling --action ACTION` | Enable/disable, pause/resume, select, float/rejoin, split edit, balance/swap, restore previous positions and gap/margin/axis options |
-| `window --action ACTION --window ID` | Exact-window geometry, focus, stash/restore, adjacent-Space move-and-follow and accordion |
-| `layout-rename --name NAME --new-name NAME` | Rename through the atomic store and retain library ordering |
-| `layout-delete --name NAME --confirm` | Explicit deletion with previous-catalog recovery |
+| `window --action ACTION --window ID` | Exact-window geometry, focus, stash/restore, adjacent-Space move-and-follow or send, and accordion |
+| `layout-rename --name NAME --new-name NAME` | Rename and retain the row position and its shortcut |
+| `layout-delete --name NAME --confirm` | Delete the layout and release its binding. The previous catalog preserves the recipe |
 | `layout-order --names-json JSON` | Every current layout name exactly once |
 | `layout-export` | Catalog in `result.tools.catalog`, order in `result.tools.names` |
 | `layout-import --input FILE` | Client reads a raw Catalog JSON file and sends it inline; merge rejects conflicting replacements |
+
+A layout shortcut establishes the named layout. Agents use the existing
+`establish` command directly. Binding changes stay in the app. Catalog exports
+omit bindings. An inline edit blocks competing mutations until it finishes.
+
+Both `window --action send-space` and `window --action move-space` require
+`--window ID --display ID --space ID` and `--direction -1` (left) or
+`--direction 1` (right). They focus and verify the exact source window first.
+Send leaves the original desktop active. Move follows and restores focus.
+On success, `result.job.tools` includes `sourceSpace`, `destinationSpace`,
+`windowID`, `display`, `followed` and the final active `space`. On failure,
+inspect the current window inventory and move diagnostics before retrying.
 
 `--help` lists action flags. Window geometry names are `sizeNext`, `sizePrevious`,
 `positionNext`, `positionPrevious`, `halvesNext`, `halvesPrevious`, `thirdsNext`,
@@ -99,7 +111,7 @@ Tiling actions `select`, `float`, `rejoin`, `swap` require `--window ID`.
 `split` requires `--split UUID` plus `--ratio 0.15...0.85` and/or
 `--axis columns|rows`. `options` requires at least one of `--gap 0...48`,
 `--margin 0...48`, `--axis columns|rows`. Other actions take no window ID.
-`move-space` requires `--direction -1` or `1`. Tiling operations have a bounded
+Tiling operations have a bounded
 settlement wait and pause on cancellation/timeout. The session must belong to
 the requested desktop. Status reports cached `observedFrame` alongside
 `plannedFrame`; use `windows` for a fresh live inventory. New-window completion
@@ -202,11 +214,12 @@ are scoped separately in [architecture and evidence](docs/architecture.md).
 
 ## Space-move diagnostics
 
-After a move-and-follow attempt, `status` and `capabilities` include an optional
+After a Send or Move and Follow attempt, `status` and `capabilities` include an optional
 `result.status.lastSpaceMove` report. It is absent before the first attempt and
 resets when the app restarts. It describes the latest shortcut or agent attempt;
 a later move replaces it. Rejected busy CLI jobs do not replace the active report.
 
+The `followRequested` flag distinguishes the two commands even when a move fails before dispatch.
 The report identifies the app by bundle ID/version and the exact window/process,
 display and Space IDs. It includes phase timings, move/follow dispatch results,
 last observed membership/visibility, focus-request statuses and observations,

@@ -41,6 +41,7 @@ enum AgentCommand: String, Codable, CaseIterable {
   var modifies: Bool { layoutOperation || toolMutation }
 }
 struct AgentRequest: Codable, Equatable {
+  static let windowActions = ["geometry", "focus", "stash", "restore-stash", "move-space", "send-space", "accordion"]
   var version = 1
   var id = UUID()
   var command: AgentCommand
@@ -219,7 +220,7 @@ struct AgentRequest: Codable, Equatable {
     case .window:
       allowed = ["action", "windowID", "geometry", "direction"]
       guard let windowID, windowID > 0, let action,
-        ["geometry", "focus", "stash", "restore-stash", "move-space", "accordion"].contains(action)
+        Self.windowActions.contains(action)
       else { throw AgentFailure("invalid_window", "Supply a window ID and supported action.") }
       if action == "geometry" {
         guard let geometry, GeometryCommand(rawValue: geometry) != nil else {
@@ -228,12 +229,12 @@ struct AgentRequest: Codable, Equatable {
       } else if geometry != nil {
         throw AgentFailure("invalid_geometry", "Geometry applies only to its action.")
       }
-      if action == "move-space" {
+      if action == "move-space" || action == "send-space" {
         guard direction == -1 || direction == 1 else {
           throw AgentFailure("invalid_direction", "Use direction -1 or 1.")
         }
       } else if direction != nil {
-        throw AgentFailure("invalid_direction", "Direction applies only to move-space.")
+        throw AgentFailure("invalid_direction", "Direction applies only to move-space and send-space.")
       }
     case .layoutRename:
       allowed = ["newName"]
@@ -328,6 +329,8 @@ struct AgentPayload: Codable {
   var tools: AgentToolResult?
   var status: AgentStatus?
   var commands: [String]?
+  var windowActions: [String]?
+  var layoutShortcuts: [LayoutShortcutInfo]?
   var layouts: [Recipe]?
   var windows: [AgentWindow]?
   var job: AgentJob?
@@ -390,5 +393,6 @@ struct AgentToolResult: Codable {
   var improvementRoute: ImprovementRouteDiagnostic?
   var improvement: Improvement?, improvements: [ImprovementSummary]?, improvementCount: Int?
   var display: UInt32?, space: UInt64?
+  var sourceSpace: UInt64?, destinationSpace: UInt64?, followed: Bool?
   var windowID: UInt32?, pid: Int32?, frame: Frame?, message: String?
 }

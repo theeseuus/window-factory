@@ -42,11 +42,22 @@ final class SpaceIndicator: NSObject, NSMenuDelegate, NSMenuItemValidation {
         let menu = NSMenu(),description = NSMenuItem(title:"Reading active Space…",action:nil,keyEquivalent:"")
         menu.delegate = target
         description.isEnabled = false; menu.addItem(description); menu.addItem(.separator())
-        for (title,selector,id) in [("Open Window Factory",#selector(showLibrary),"library.0"),("Settings…",#selector(showSettings),"settings"),("Improve this app…",#selector(showImprovements),"improvements"),("Keyboard Shortcuts…",#selector(showShortcuts),"library.1"),("Tiling…",#selector(showTiling),"tiling"),("New Codex Window",#selector(createCodexWindow),"codex.new-window")] {
-            let entry = menu.addItem(withTitle:title,action:selector,keyEquivalent:""); entry.target = target; entry.identifier = NSUserInterfaceItemIdentifier(id)
+        @discardableResult func add(_ title: String, _ action: Selector?, _ id: String) -> NSMenuItem {
+            let entry = menu.addItem(withTitle:title,action:action,keyEquivalent:"")
+            entry.target = target
+            entry.identifier = NSUserInterfaceItemIdentifier(id)
+            return entry
         }
-        let settings = menu.items.first{$0.identifier?.rawValue == "settings"}!
+        add("Open Window Factory",#selector(showLibrary),"library.0")
+        add("Tiling…",#selector(showTiling),"tiling")
+        menu.addItem(.separator())
+        add("New Codex Window",#selector(createCodexWindow),"codex.new-window")
+        add("System Commands",nil,"system").submenu = target?.systemMenu?()
+        menu.addItem(.separator())
+        let settings = add("Settings…",#selector(showSettings),"settings")
         settings.keyEquivalent = ","; settings.keyEquivalentModifierMask = .command
+        add("Keyboard Shortcuts…",#selector(showShortcuts),"library.1")
+        add("Improve this app…",#selector(showImprovements),"improvements")
         menu.addItem(.separator())
         let quit = menu.addItem(withTitle:"Quit Window Factory",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         quit.keyEquivalentModifierMask = [.command]; quit.target = NSApp
@@ -60,12 +71,14 @@ final class SpaceIndicator: NSObject, NSMenuDelegate, NSMenuItemValidation {
             entry.toolTip = chord.actionHint
         }
     }
-    func refreshMenuShortcuts() { if let menu = item?.menu {
-        if let systemMenu {
-            if let entry=menu.items.first(where:{$0.identifier?.rawValue == "system"}) {entry.submenu=systemMenu()}
-            else {let entry=NSMenuItem(title:"System Commands",action:nil,keyEquivalent:"");entry.identifier=NSUserInterfaceItemIdentifier("system");entry.submenu=systemMenu();menu.insertItem(entry,at:max(0,menu.items.count-2))}
-        }
- Self.updateShortcuts(in:menu,preferences:preferences);if let entry=menu.items.first(where:{$0.identifier?.rawValue == "tiling"}){MenuShortcut.apply(tilingChord?(),to:entry)};if let entry=menu.items.first(where:{$0.identifier?.rawValue == "codex.new-window"}){MenuShortcut.apply(newCodexChord?(),to:entry)} } }
+    func refreshMenuShortcuts() {
+        guard let menu = item?.menu else { return }
+        func entry(_ id: String) -> NSMenuItem? { menu.items.first { $0.identifier?.rawValue == id } }
+        entry("system")?.submenu = systemMenu?()
+        Self.updateShortcuts(in:menu,preferences:preferences)
+        if let item = entry("tiling") { MenuShortcut.apply(tilingChord?(),to:item) }
+        if let item = entry("codex.new-window") { MenuShortcut.apply(newCodexChord?(),to:item) }
+    }
     func validateMenuItem(_ menuItem: NSMenuItem)->Bool { menuItem.identifier?.rawValue == "codex.new-window" ? newCodexAvailable?() == true : true }
     func menuNeedsUpdate(_ menu: NSMenu) { refreshMenuShortcuts();menu.items.first{$0.identifier?.rawValue == "codex.new-window"}?.isEnabled = newCodexAvailable?() == true }
     private func observe(_ center: NotificationCenter,_ name: Notification.Name) {
@@ -76,7 +89,7 @@ final class SpaceIndicator: NSObject, NSMenuDelegate, NSMenuItemValidation {
     }
     func disable() {
         stop(); preferences.spaceIndicatorEnabled = false
-        lastResult = "Space indicator removed; the Hammerspoon indicator fallback can be enabled."; changed?()
+        lastResult = "Space indicator removed."; changed?()
     }
     func restorePreference() { if preferences.spaceIndicatorEnabled { enable() } }
     func scheduleRefresh() {

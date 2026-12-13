@@ -8,6 +8,7 @@ struct SpaceMoveDiagnosticReport: Codable, Equatable {
     var appBuild: String?
     var invocation: String
     var direction: Int
+    var followRequested: Bool?
     var outcome = "running"
     var phase = "snapshot"
     var elapsedMS = 0

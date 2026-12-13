@@ -92,7 +92,11 @@ int main(void) {
     assert(WFConfigureApplicationHotKey(65,82,mods[0],YES,commandInvoke,&commandResult,&appRollback)!=noErr && appRollback==0);
     assert(fake[(uintptr_t)wfAppKeys[65].ref].key==16 && wfAppKeys[1].ref);
     blockedKey=-1;
-    assert(WFConfigureApplicationHotKey(71,0,mods[0],YES,appInvoke,&captured,&appRollback)==paramErr);
+    for (UInt32 slot=71;slot<=73;slot++) {
+        assert(WFConfigureApplicationHotKey(slot,slot,mods[0],YES,appInvoke,&captured,&appRollback)==noErr);
+    }
+    assert(WFConfigureApplicationHotKey(136,76,mods[0],YES,appInvoke,&captured,&appRollback)==noErr);
+    assert(WFConfigureApplicationHotKey(137,0,mods[0],YES,appInvoke,&captured,&appRollback)==paramErr);
     assert(WFConfigureApplicationHotKey(65,16,mods[0],NO,commandInvoke,&commandResult,&appRollback)==noErr);
     assert(wfAppKeys[1].ref && wfAppKeys[66].ref && reference);
     assert(WFConfigureApplicationHotKey(1,17,mods[0],NO,appInvoke,&captured,&appRollback)==noErr);

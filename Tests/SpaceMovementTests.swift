@@ -54,6 +54,29 @@ import Foundation
             if mode == "membership-timeout" { check(reads == 40 && pauses == 40,"membership polling is bounded") }
             if mode == "visible-timeout" { check(visibleReads == 40 && !events.contains("finish"),"no focus writes before compositor confirmation") }
         }
+        for mode in ["send","cancel","timeout","desktop-change","ambiguous"] {
+            var moves = 0, reads = 0, failed = false
+            do {
+                try await SpaceMovement.perform(right,followWindow:false,check:{ phase in
+                    switch phase {
+                    case .beforeMove: break
+                    case .membership:
+                        if mode == "desktop-change" && reads == 6 { throw FactoryError("Desktop changed") }
+                    default: check(false,"send must stop before follow")
+                    }
+                },move:{ moves += 1; return true },membership:{
+                    reads += 1
+                    if mode == "ambiguous" { return [100,20] }
+                    return mode == "timeout" ? [100] : [20]
+                },follow:{ check(false,"send never switches desktop"); return false },
+                destinationVisible:{ check(false,"send never waits for destination visibility"); return false },
+                finish:{ check(false,"send never raises the departing window") },
+                pause:{ if mode == "cancel" { throw CancellationError() } })
+            } catch { failed = true }
+            check(moves == 1 && failed == (mode != "send"),"send dispatch and result")
+            if mode == "send" { check(reads == 6,"send verifies stable destination membership") }
+            if mode == "timeout" { check(reads == 40,"bounded send verification") }
+        }
         for mode in ["stable","late-loss","never","input-change","cancel","request-fails"] {
             var samples = 0,requests = 0,checks = 0,failed = false
             do {

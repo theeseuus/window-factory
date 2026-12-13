@@ -34,7 +34,7 @@ enum AgentCLI {
       window-factory app-open|new-window --bundle-id ID --display ID --space ID [--wait]
       window-factory window --action ACTION --window ID --display ID --space ID [--wait]
         Actions: geometry (--geometry COMMAND), focus, stash, restore-stash,
-                 move-space (--direction -1|1), accordion
+                 move-space (follow) or send-space (stay here) with --direction -1|1, accordion
       window-factory tiling --action ACTION --display ID --space ID [--wait]
         Actions: enable, disable, pause, resume, balance, restore-positions,
                  select|float|rejoin|swap (--window ID),

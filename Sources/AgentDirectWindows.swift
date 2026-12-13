@@ -30,10 +30,13 @@ final class AgentDirectWindows {
         switch action {
         case "geometry":try await geometry.forAgent(GeometryCommand(rawValue:request.geometry!)!,window:window,context:context)
         case "focus":try await focus(window,context)
-        case "move-space":
+        case "move-space", "send-space":
+            let follow = action == "move-space"
             try await focus(window,context)
-            let destination=try await move.forAgent(request.direction!,id:id,context:context)
-            return AgentToolResult(windowID:id,message:"Moved, followed and focused on desktop ID \(destination).")
+            let destination=try await move.forAgent(request.direction!,id:id,context:context,follow:follow)
+            return AgentToolResult(display:context.display,space:follow ? destination : context.space,
+                sourceSpace:context.space,destinationSpace:destination,followed:follow,windowID:id,
+                message:follow ? "Moved, followed and focused on desktop ID \(destination)." : "Sent window and stayed on the original desktop.")
         case "accordion":try await focus(window,context);try await accordion.forAgent(id:id,context:context)
         default:throw AgentFailure("invalid_action","Unknown window operation.")
         }

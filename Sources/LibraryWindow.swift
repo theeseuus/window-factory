@@ -27,6 +27,25 @@ final class PreviewView: NSView {
 
 @MainActor
 final class LayoutTableView: NSTableView {
+    var editName: ((Int) -> Void)?
+    override func mouseDown(with event: NSEvent) {
+        let index = row(at:convert(event.locationInWindow,from:nil))
+        if !event.modifierFlags.contains(.control), index >= 0,
+           let cell = view(atColumn:0,row:index,makeIfNecessary:false) as? LayoutRowView,
+           !cell.nameLabel.isEditable, let editName, let recorder = cell.recorder {
+            if recorder.bounds.contains(recorder.convert(event.locationInWindow,from:nil)) {
+                recorder.start()
+                return
+            }
+            let label = cell.nameLabel
+            let point = label.convert(event.locationInWindow,from:nil)
+            if label.bounds.contains(point), point.x <= label.intrinsicContentSize.width + 4 {
+                editName(index)
+                return
+            }
+        }
+        super.mouseDown(with:event)
+    }
     var menuForRow: ((Int) -> NSMenu?)?
     override func menu(for event: NSEvent) -> NSMenu? {
         menuForRow?(row(at:convert(event.locationInWindow,from:nil)))
@@ -63,6 +82,11 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     let coordinator: Coordinator
     let preview: Bool
     let preferences: FactoryPreferences
+    var layoutKeys: LayoutShortcuts?
+    var shortcutBlocked: () -> Bool = { false }
+    let layoutHUD = GeometryHUD()
+    var nameEdit: (field: NSTextField, original: String)?
+    var editingLayout: Bool { nameEdit != nil || ShortcutRecorder.current?.window === window }
     var onShortcuts: (() -> Void)?
     var onSettings: (() -> Void)?
     enum Section: String { case applications, layouts }
@@ -105,6 +129,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         column.title = "Layouts"; table.addTableColumn(column); table.headerView = nil
         table.rowHeight = 68; table.dataSource = self; table.delegate = self
         table.registerForDraggedTypes([dragType]); table.setDraggingSourceOperationMask(.move,forLocal:true)
+        table.editName = { [weak self] row in self?.editLayoutName(row) }
         table.menuForRow = { [weak self] row in self?.contextMenu(for:row) }
         table.target = self; table.doubleAction = #selector(restoreLayout)
         let scroll = NSScrollView(); scroll.documentView = table; scroll.hasVerticalScroller = true
@@ -173,9 +198,15 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
             row.widthAnchor.constraint(equalTo:layouts.widthAnchor).isActive = true
         }
         status.font = .systemFont(ofSize:12); status.textColor = .secondaryLabelColor
-        monitor = NSEvent.addLocalMonitorForEvents(matching:.keyDown) { [weak self] event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.leftMouseDown,.rightMouseDown]) { [weak self] event in
             let handled = MainActor.assumeIsolated {
                 guard let self, event.window === self.window || (self.quickLook.isShown && event.window === self.drawing.window) else { return false }
+                if event.type != .keyDown {
+                    if let field = self.nameEdit?.field, !field.bounds.contains(field.convert(event.locationInWindow,from:nil)) {
+                        self.finishRename(save:true)
+                    }
+                    return false
+                }
                 return self.handle(event)
             }
             return handled ? nil : event
@@ -187,7 +218,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     }
     var selected: Recipe? { filtered.indices.contains(table.selectedRow) ? filtered[table.selectedRow] : nil }
     var canNavigate: Bool {
-        task == nil && frozen == nil && window.attachedSheet == nil && NSApp.modalWindow == nil
+        !editingLayout && task == nil && frozen == nil && window.attachedSheet == nil && NSApp.modalWindow == nil
     }
     @objc func changeSection() {
         select(segments.selectedSegment == 0 ? .applications : .layouts)
@@ -271,7 +302,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     func updatePreviewAspect() {
         if let screen = window.screen ?? NSScreen.main { drawing.aspectRatio = screen.visibleFrame.width/screen.visibleFrame.height }
     }
-    func windowDidChangeScreen(_ notification: Notification) { updatePreviewAspect(); table.reloadData() }
+    func windowDidChangeScreen(_ notification: Notification) { updatePreviewAspect(); if !editingLayout { table.reloadData() } }
     @objc func openShortcuts() { onShortcuts?() }
     @objc func openSettings() { onSettings?() }
     @objc func focusSearch() {
@@ -279,7 +310,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         window.makeFirstResponder(section == .layouts ? search : applications?.search)
     }
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        guard window.isKeyWindow else { return false }
+        guard window.isKeyWindow, !editingLayout else { return false }
         if menuItem.action == #selector(focusSearch) { return canNavigate }
         guard section == .layouts else { return false }
         if menuItem.action == #selector(restoreLayout), !resultsHaveFocus { return false }
@@ -288,6 +319,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         switch menuItem.action {
         case #selector(startCapture): return capture.isEnabled
         case #selector(restoreLayout), #selector(establishLayout): return restore.isEnabled
+        case #selector(renameLayout), #selector(recordLayoutShortcut): return !preview && selected != nil && layoutKeys != nil
         case #selector(deleteLayout): return !preview && selected != nil
         case #selector(moveLayoutUp): return canMoveSelectedLayout(-1)
         case #selector(moveLayoutDown): return canMoveSelectedLayout(1)
@@ -318,12 +350,12 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         }
     }
     func contextMenu(for row: Int) -> NSMenu? {
-        guard !preview, task == nil, frozen == nil, filtered.indices.contains(row) else { return nil }
+        guard !preview, !editingLayout, task == nil, frozen == nil, filtered.indices.contains(row) else { return nil }
         table.selectRowIndexes(IndexSet(integer:row),byExtendingSelection:false)
         drawing.recipe = selected; updateButtons()
         let menu = NSMenu()
-        for (title,action) in [("Restore",#selector(restoreLayout)),("Establish",#selector(establishLayout)),("Delete…",#selector(deleteLayout))] {
-            if action == #selector(deleteLayout) { menu.addItem(.separator()) }
+        for (title,action) in [("Restore",#selector(restoreLayout)),("Establish",#selector(establishLayout)),("Rename",#selector(renameLayout)),("Assign Shortcut",#selector(recordLayoutShortcut)),("Delete…",#selector(deleteLayout))] {
+            if action == #selector(renameLayout) || action == #selector(deleteLayout) { menu.addItem(.separator()) }
             let item = menu.addItem(withTitle:title,action:action,keyEquivalent:"")
             item.target = self
         }
@@ -336,7 +368,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         if !filtered.isEmpty { table.selectRowIndexes(IndexSet(integer:filtered.firstIndex(where:{ $0.name == wanted }) ?? 0),byExtendingSelection:false) }
         drawing.recipe = selected; updateButtons()
     }
-    var canReorder: Bool { !preview && task == nil && frozen == nil && search.stringValue.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty }
+    var canReorder: Bool { !preview && !editingLayout && task == nil && frozen == nil && search.stringValue.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty }
     func moveLayout(_ name: String,to row: Int) -> Bool {
         guard canReorder,let order = LibraryPresentation.moving(filtered.map(\.name),name:name,to:row) else { return false }
         preferences.layoutOrder = order; reload(select:name); return true
@@ -369,7 +401,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     }
     func numberOfRows(in tableView: NSTableView) -> Int { filtered.count }
     func tableView(_ tableView: NSTableView,viewFor tableColumn: NSTableColumn?,row: Int) -> NSView? {
-        LayoutRowView(recipe:filtered[row],aspectRatio:drawing.aspectRatio,canReorder:canReorder) { [self] bundleID in
+        LayoutRowView(recipe:filtered[row],aspectRatio:drawing.aspectRatio,canReorder:canReorder,recorder:layoutRecorder(for:filtered[row].name)) { [self] bundleID in
             if let cached = appIcons[bundleID] { return cached }
             let image = NSWorkspace.shared.urlForApplication(withBundleIdentifier:bundleID).map { NSWorkspace.shared.icon(forFile:$0.path) }
                 ?? NSImage(systemSymbolName:"app",accessibilityDescription:"Application")
@@ -410,6 +442,13 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         return true
     }
     func handle(_ event: NSEvent) -> Bool {
+        if editingLayout {
+            if (window.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
+            guard nameEdit != nil, [36,76,53].contains(event.keyCode) else { return false }
+            finishRename(save:event.keyCode != 53)
+            window.makeFirstResponder(table)
+            return true
+        }
         if event.keyCode == 53 {
             if section == .applications { window.close(); return true }
             if quickLook.isShown { quickLook.close(); window.makeFirstResponder(table) } else { cancelAction() }
@@ -450,12 +489,12 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         guard let screen = window.screen ?? NSScreen.main else { throw FactoryError("No screen available.") }
         return try Context(screen:screen)
     }
-    func run(_ status: String,operation: @escaping @MainActor () async throws -> Void) {
+    func run(_ status: String,notify: Bool = false,operation: @escaping @MainActor () async throws -> Void) {
         guard task == nil else { return }
         self.status.stringValue = status
         task = Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { task = nil; updateButtons() }
+            defer { task = nil; updateButtons(); if notify { layoutHUD.show(self.status.stringValue) } }
             do { try await Task.sleep(for:.milliseconds(40)); try await operation() }
             catch is CancellationError { self.status.stringValue = "Cancelled. Completed changes are retained." }
             catch { self.status.stringValue = error.localizedDescription }
@@ -463,7 +502,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         updateButtons()
     }
     @objc func startCapture() {
-        guard !preview, task == nil, frozen == nil else { return }
+        guard !preview, !editingLayout, task == nil, frozen == nil else { return }
         run("Capturing windows…") { [self] in
             let recipe = try await coordinator.services.capture(context())
             try Task.checkCancellation(); frozen = recipe; name.stringValue = ""
@@ -483,7 +522,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     @objc func restoreLayout() { apply(establish:false) }
     @objc func establishLayout() { apply(establish:true) }
     func apply(establish: Bool) {
-        guard !preview, task == nil, frozen == nil, let recipe = selected else { return }
+        guard !preview, !editingLayout, task == nil, frozen == nil, let recipe = selected else { return }
         do {
             try apply(recipe, establish: establish, on: context())
         } catch {
@@ -491,9 +530,15 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
             updateButtons()
         }
     }
-    private func apply(_ recipe: Recipe, establish: Bool, on target: Context) throws {
+    func establishFromShortcut(_ name: String) {
+        guard !preview, canNavigate, !shortcutBlocked(), let recipe = store.catalog.recipes[name],
+              let screen = NSScreen.main else { return }
+        do { try apply(recipe,establish:true,on:Context(screen:screen),notify:true) }
+        catch { layoutHUD.show(error.localizedDescription) }
+    }
+    private func apply(_ recipe: Recipe, establish: Bool, on target: Context, notify: Bool = false) throws {
         try target.check()
-        run(establish ? "ESTABLISHING…" : "RESTORING…") { [self] in
+        run(establish ? "ESTABLISHING…" : "RESTORING…",notify:notify) { [self] in
             let report = try await coordinator.apply(recipe, establish: establish, context: target) { [weak self] in self?.status.stringValue = $0 }
             lastReceipt = report; status.stringValue = report.summary
         }
@@ -504,7 +549,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         else { window.close() }
     }
     @objc func importLayouts() {
-        guard !preview, task == nil, frozen == nil else { return }
+        guard !preview, !editingLayout, task == nil, frozen == nil else { return }
         let panel = NSOpenPanel(); panel.allowedContentTypes = [.json]; panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url {
             do { try store.importCatalog(url); reload(); status.stringValue = "Imported a validated copy; the source catalog is unchanged." }
@@ -520,9 +565,9 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         }
     }
     @objc func deleteLayout() {
-        guard !preview, task == nil, frozen == nil, let recipe = selected else { return }
+        guard !preview, !editingLayout, task == nil, frozen == nil, let recipe = selected else { return }
         if confirm("Delete “\(recipe.name)”?",detail:"The previous catalog copy is retained for recovery.",actionTitle:"Delete") {
-            do { try store.delete(recipe.name); reload(); status.stringValue = "Layout deleted." }
+            do { try removeLayout(recipe.name); status.stringValue = "Layout deleted." }
             catch { status.stringValue = error.localizedDescription }
         }
     }
@@ -538,10 +583,14 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     @objc func openAccessSettings() {
         NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     }
+    func windowDidResignKey(_ notification: Notification) {
+        if ShortcutRecorder.current?.window === window { ShortcutRecorder.current?.cancel() }
+        finishRename(save:true)
+    }
     func windowWillClose(_ notification: Notification) {
         quickLook.close()
         // Dismissing app search must not cancel an unrelated headless operation.
         if section == .layouts { task?.cancel() }
     }
-    func stop() { quickLook.close(); task?.cancel(); if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil }
+    func stop() { layoutHUD.stop(); quickLook.close(); task?.cancel(); if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil }
 }

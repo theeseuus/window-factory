@@ -124,11 +124,11 @@ final class ShortcutEditor: NSObject,NSTableViewDataSource,NSTableViewDelegate {
         if let issue=custom?.error {recorder.toolTip=issue}
         recorder.isEnabled = manager != nil
         let reset = NSButton(image:NSImage(systemSymbolName:"arrow.uturn.backward",accessibilityDescription:"Reset \(definition.title) shortcut")!,target:self,action:#selector(resetRow(_:)))
-        reset.tag = row; reset.bezelStyle = .inline; reset.isEnabled = custom != nil ? custom?.chord != nil : manager?.store.overrides[definition.id] != nil
+        reset.tag = row; reset.bezelStyle = .inline; reset.isEnabled = custom != nil ? custom?.canReset == true : manager?.store.overrides[definition.id] != nil
         let stack = NSStackView(views:[recorder,reset]); stack.spacing = 8
         recorder.widthAnchor.constraint(equalToConstant:140).isActive = true
         recorders.append(recorder)
-        recorder.finished = { [weak self,weak reset,weak custom] in reset?.isEnabled = custom != nil ? custom?.chord != nil : self?.manager?.store.overrides[definition.id] != nil }
+        recorder.finished = { [weak self,weak reset,weak custom] in reset?.isEnabled = custom != nil ? custom?.canReset == true : self?.manager?.store.overrides[definition.id] != nil }
         return stack
     }
     @objc private func resetRow(_ sender: NSButton) {

@@ -45,11 +45,11 @@ final class AgentTools {
             if !["stash","restore-stash"].contains(request.action ?? ""),window==nil{throw AgentFailure("window_not_found","Exact eligible window was not found on that desktop.")}
             return try await windowOperation(request,target,window)
         case .layoutRename:
-            let previousOrder=orderedNames();try library.store.rename(request.name!,to:request.newName!);library.preferences.layoutOrder=previousOrder.map{$0==request.name! ? request.newName! : $0};library.reload(select:request.newName)
+            try library.rename(request.name!,to:request.newName!)
             return AgentToolResult(names:orderedNames(),message:"Layout renamed.")
         case .layoutDelete:
             guard library.store.catalog.recipes[request.name!] != nil else{throw AgentFailure("layout_not_found","Layout no longer exists.")}
-            try library.store.delete(request.name!);library.preferences.layoutOrder=library.preferences.layoutOrder.filter{$0 != request.name!};library.reload()
+            try library.removeLayout(request.name!)
             return AgentToolResult(names:orderedNames(),message:"Layout deleted; previous catalog retained by the store.")
         case .layoutOrder:
             guard Set(request.names!)==Set(library.store.catalog.recipes.keys) else{throw AgentFailure("invalid_order","Include every current layout name exactly once.")}

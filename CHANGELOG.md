@@ -1,5 +1,15 @@
 # Source baseline
 
+## 2026-12-13 — Layout editing and Send, build 84
+
+- Rename layouts and record local Establish shortcuts inline. Keep row order
+  and shortcut assignments when renaming from the library or the agent CLI.
+- Send a window left or right without following it. Show both commands in
+  Spaces settings and Keyboard Shortcuts. Expose Send, movement receipts
+  and layout shortcut state to agents.
+- Group the desktop badge menu by navigation, actions, settings and help,
+  with Quit at the bottom.
+
 ## 2026-12-13 — Glacier app icon, build 83
 
 - Use the standard macOS icon for Finder and both Dock states. Replace

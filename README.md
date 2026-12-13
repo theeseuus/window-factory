@@ -1,6 +1,6 @@
 # Window Factory
 
-Version: 1.14
+Version: 1.15
 Updated: 2026-12-13
 
 <img src="Resources/WindowFactory.icon/Assets/WindowFactory.png" width="128" alt="Window Factory six-pane app icon">
@@ -14,7 +14,9 @@ Spaces. Built with Swift, AppKit and a small Objective-C system bridge.
   missing ones where supported and verify their positions without duplicating them.
 - Use size/position cycles, directional focus, stash/restore, accordion and a
   desktop-grouped window switcher.
-- Move a window to an adjacent Space and follow it, with frame/focus checks.
+- Move a window to an adjacent Space and follow it, or send it and stay here.
+- Click a layout name to rename it. Record a shortcut on its row to establish
+  it on the current desktop.
 - Enable binary-tree tiling on the current desktop, resize splits, float/rejoin
   windows and restore their previous positions.
 - Switch between **Applications** and **Layouts** in one window. Choose

@@ -45,6 +45,26 @@ final class ShortcutRecorder: NSButton {
     private let saveChord: ((ShortcutChord) throws -> Void)?
     private var monitor: Any?,observer: NSObjectProtocol?
     private var recording = false,accepted = false
+    var clearChord: (() throws -> Void)?
+    var canStart: () -> Bool = { true }
+    private var hovering = false
+    func prepareInline() {
+        isBordered = false
+        addTrackingArea(NSTrackingArea(rect:.zero,options:[.mouseEnteredAndExited,.activeInKeyWindow,.inVisibleRect],owner:self,userInfo:nil))
+        displayChord()
+    }
+    override func mouseEntered(with event: NSEvent) {
+        hovering = true
+        if !recording { displayChord() }
+    }
+    override func mouseExited(with event: NSEvent) {
+        hovering = false
+        if !recording { displayChord() }
+    }
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { cancel() }
+        super.viewWillMove(toWindow:newWindow)
+    }
     var isRecording: Bool { recording }
     var finished: (() -> Void)?
     init(_ definition: ShortcutDefinition,manager: KeybindingManager?,read: (() -> ShortcutChord?)? = nil,save: ((ShortcutChord) throws -> Void)? = nil) {
@@ -62,13 +82,13 @@ final class ShortcutRecorder: NSButton {
     }
     private func displayChord() {
         let value = readChord.map{$0()} ?? (manager?.store.chord(definition) ?? definition.standard)
-        guard let chord = value else { caption("Record…");setAccessibilityValue("No shortcut");return }
+        guard let chord = value else { caption(clearChord == nil || hovering ? "Record…" : "");setAccessibilityValue("No shortcut");return }
         caption(chord.label,modifierCount:chord.modifierLabel.utf16.count); setAccessibilityValue(chord.label)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override var acceptsFirstResponder: Bool { true }
-    @objc private func start() {
-        guard manager != nil || saveChord != nil,let window else { return }
+    @objc func start() {
+        guard canStart(), manager != nil || saveChord != nil,let window else { return }
         window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps:true)
         Self.current?.cancel(); Self.current = self
         window.makeFirstResponder(self); recording = true; accepted = false; caption("Press shortcut"); setAccessibilityValue("Recording")
@@ -103,6 +123,11 @@ final class ShortcutRecorder: NSButton {
         guard recording,!accepted,window?.isKeyWindow == true,NSApp.isActive else { return }
         if key == 53 { cancel(); return }
         do {
+            if modifiers == 0, key == 51 || key == 117, let clearChord {
+                try clearChord()
+                accepted = true; displayChord()
+                return
+            }
             let chord = ShortcutChord(key:key,modifiers:modifiers,name:ShortcutChord.keyName(key))
             if let saveChord { try saveChord(chord) } else { try manager?.set(chord,for:definition) }
             accepted = true; displayChord()

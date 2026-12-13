@@ -194,6 +194,36 @@ struct NewWindowTests {
     check(
       text.string.contains("New Codex Window") && text.string.contains("\tY\tNew Codex Window"),
       "reference reads configured optional chord")
+    let blockedSend = OptionalCommandShortcut(command:.sendLeft,defaults:defaults,store:keys,live:false,
+      others:{ [ShortcutAssignment(title:"Existing",chord:OptionalCommand.sendLeft.definition.standard)] })
+    try blockedSend.setOwnerEnabled(true)
+    check(!blockedSend.active && blockedSend.chord == nil && blockedSend.error != nil,"existing binding wins over a Send default")
+    let sends = [OptionalCommand.sendLeft,.sendRight].map {
+      OptionalCommandShortcut(command:$0, defaults:defaults, store:keys, live:false, others:{ key.reserved })
+    }
+    editor.optionalCommands = sends
+    editor.groups.selectItem(withTitle:"Spaces")
+    editor.groups.sendAction(editor.groups.action,to:editor.groups.target)
+    check(table.numberOfRows == 4,"Spaces lists move-and-follow and send in both directions")
+    check(sends.compactMap { $0.chord?.key } == [123,124] && sends.allSatisfy {
+      $0.chord?.modifiers == ShortcutChord.hyper | ShortcutChord.shift
+    },"send defaults use shifted Hyper arrows")
+    for send in sends { try send.setOwnerEnabled(true) }
+    let layouts = LayoutShortcuts(defaults:defaults,store:keys,live:false)
+    let layoutKey = ShortcutChord(key:7,modifiers:ShortcutChord.hyper,name:"X")
+    try layouts.set(layoutKey,for:"Sample")
+    layouts.setEnabled(true)
+    ref.layoutKeys = layouts
+    ref.optionalCommands = sends
+    ref.refresh()
+    check(text.string.contains("\t←\tSend to left desktop") && text.string.contains("\t→\tSend to right desktop")
+      && text.string.contains("\tX\tSample"),"reference includes send commands and layout bindings")
+    try sends[0].set(ShortcutChord(key:6,modifiers:ShortcutChord.hyper,name:"Z"))
+    check(sends[0].canReset,"custom send key can reset")
+    try sends[0].set(nil)
+    check(sends[0].chord == sends[0].definition.standard && !sends[0].canReset,"reset restores Send defaults")
+    for send in sends { try send.setOwnerEnabled(false) }
+    check(sends.allSatisfy { !$0.active },"Spaces toggle releases both send shortcuts")
     let hinted = WindowCreationMenus.dock(
       target: nil, open: NSSelectorFromString("open:"), create: NSSelectorFromString("create:"),
       available: true, chord: chosen)
@@ -248,6 +278,7 @@ struct NewWindowTests {
       accessReloaded.chord == accessChord && existing.chord == chosen
         && pairDefaults.data(forKey: "codexNewWindowShortcut.v1") == preserved,
       "new optional binding preserves the original preference format")
+    editor.groups.selectItem(withTitle:"Library")
     editor.optionalCommands = [existing, access]
     check(table.numberOfRows == 4, "Library displays both optional commands")
     ref.optionalCommands = [existing, access]

@@ -123,7 +123,7 @@ import AppKit
         layoutUI.table.selectRowIndexes(IndexSet(integer:0),byExtendingSelection:false)
         let rowMenu = layoutUI.contextMenu(for:1)!
         check(layoutUI.selected?.name == "B","context menu selects the clicked row, not the prior selection")
-        check(rowMenu.items.filter{!$0.isSeparatorItem}.map(\.title) == ["Restore","Establish","Delete…"],"layout context menu exposes existing actions")
+        check(rowMenu.items.filter{!$0.isSeparatorItem}.map(\.title) == ["Restore","Establish","Rename","Assign Shortcut","Delete…"],"layout context menu exposes existing actions")
         check(rowMenu.items.last?.action == #selector(LibraryWindow.deleteLayout) && rowMenu.items.last?.target === layoutUI,"context Delete uses existing confirmation path")
         check(layoutUI.delete.action == #selector(LibraryWindow.deleteLayout) && layoutUI.delete.isEnabled,"visible Delete uses same action without requiring Accessibility")
         check(layoutUI.contextMenu(for:-1) == nil && layoutUI.selected?.name == "B","blank right click cannot target an old selection")
@@ -216,7 +216,12 @@ import AppKit
         check(referenceShortcut.standard.actionHint == "Tab + /","reference button uses the same global chord")
         let alternateHint = ShortcutChord(key:79,modifiers:ShortcutChord.hyper,name:"F18")
         check(alternateHint.actionHint == "Tab + F18","a custom global reference binding produces a current hint")
+        try checkLayoutEditing(recipes:keyboardRecipes,registry:uiRegistry,defaults:dockDefaults,check:check)
         let statusMenu = SpaceIndicator.menu(target:nil)
+        check(statusMenu.items.dropFirst().map { $0.isSeparatorItem ? "|" : $0.title } ==
+              ["|","Open Window Factory","Tiling…","|","New Codex Window","System Commands","|",
+               "Settings…","Keyboard Shortcuts…","Improve this app…","|","Quit Window Factory"],
+              "menu groups navigation, actions, preferences and quit")
         check(statusMenu.items.last?.title == "Quit Window Factory" && statusMenu.items.last?.keyEquivalent == "q","badge menu offers Quit")
         check(statusMenu.items.last?.keyEquivalentModifierMask == .command,"badge Quit uses standard Command Q")
         SpaceIndicator.updateShortcuts(in:statusMenu,preferences:dockPreferences)
@@ -622,5 +627,68 @@ import AppKit
         reference.stop()
         settings.stop()
         print("native switcher panel: \(assertions) assertions passed; no windows shown or controlled")
+    }
+
+    @MainActor static func checkLayoutEditing(recipes: [Recipe],registry: AdapterRegistry,defaults: UserDefaults,
+                                             check: (Bool,String) -> Void) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("wf-layouts-"+UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let store = try LayoutStore(url:root.appendingPathComponent("layouts.json"))
+        for recipe in recipes { try store.save(recipe,replace:false) }
+        let prefs = FactoryPreferences(defaults:defaults)
+        let priorOrder = prefs.layoutOrder
+        defer { prefs.layoutOrder = priorOrder }
+        prefs.layoutOrder = ["C","B","A"]
+        let keys = LayoutShortcuts(defaults:defaults,store:prefs.shortcuts,live:false)
+        let send = OptionalCommandShortcut(command:.sendRight,defaults:defaults,store:prefs.shortcuts,live:false,others:{ [] })
+        keys.others = { send.reserved }
+        let ui = LibraryWindow(store:store,registry:registry,preview:false,preferences:prefs)
+        defer { ui.stop() }
+        ui.layoutKeys = keys
+        ui.reload(select:"B")
+        let chord = ShortcutChord(key:16,modifiers:ShortcutChord.hyper,name:"Y")
+        keys.setEnabled(true)
+        try keys.set(chord,for:"B")
+        var invoked: [String] = []
+        keys.establish = { invoked.append($0) }
+        for (value,name) in [(chord,"C"),(send.definition.standard,"B"),(ShortcutDefinition.all[0].standard,"B")] {
+            do { try keys.set(value,for:name);check(false,"clashes must fail") }
+            catch { check(keys.info.count == 1 && keys.chord("B") == chord,"conflict retains shortcut") }
+        }
+        let row = ui.table.view(atColumn:0,row:ui.table.selectedRow,makeIfNecessary:true) as! LayoutRowView
+        check(row.recorder?.attributedTitle.string == chord.label && ui.layoutRecorder(for:"A")?.attributedTitle.string == "",
+              "assigned shortcut is visible and an unassigned row stays clear until hover")
+        ui.renameLayout()
+        check(ui.editingLayout && !ui.canNavigate,"inline edit owns list keys")
+        ui.nameEdit?.field.stringValue = "Changed"
+        ui.finishRename(save:false)
+        check(!ui.editingLayout && ui.selected?.name == "B","Escape preserves name")
+        for invalid in [" ","C"] {
+            do { try ui.rename("B",to:invalid);check(false,"invalid rename must fail") }
+            catch { check(keys.chord("B") == chord && prefs.layoutOrder == ["C","B","A"],"invalid edits retain order and key") }
+        }
+        ui.renameLayout()
+        let editor = ui.nameEdit!.field
+        editor.stringValue = " Project "
+        editor.currentEditor()?.string = " Project "
+        let enter = NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:0,windowNumber:0,context:nil,characters:"",charactersIgnoringModifiers:"",isARepeat:false,keyCode:36)!
+        check(ui.handle(enter) && ui.task == nil,"Return commits the edit without restoring")
+        check(ui.selected?.name == "Project" && prefs.layoutOrder == ["C","Project","A"],"rename preserves selection and order")
+        check(store.catalog.recipes["Project"]?.windows == recipes[1].windows,"rename preserves recipe")
+        keys.invoke(73)
+        check(invoked == ["Project"] && keys.chord("B") == nil,"shortcut follows rename")
+        let reloaded = LayoutShortcuts(defaults:defaults,store:prefs.shortcuts,live:false)
+        try reloaded.load(names:Set(store.catalog.recipes.keys))
+        check(reloaded.chord("Project") == chord,"renamed shortcut survives restart")
+        keys.setEnabled(false); keys.invoke(73)
+        check(invoked.count == 1 && keys.info.first?.active == false,"Library disabled releases layout keys")
+        keys.setEnabled(true)
+        let recorder = ui.layoutRecorder(for:"Project")!
+        try recorder.clearChord?()
+        check(keys.info.isEmpty && store.catalog.recipes.count == 3,"clear only removes the shortcut")
+        try keys.set(chord,for:"Project")
+        try ui.removeLayout("Project")
+        keys.invoke(73)
+        check(invoked.count == 1 && keys.info.isEmpty && prefs.layoutOrder == ["C","A"],"delete removes key and order entry")
     }
 }

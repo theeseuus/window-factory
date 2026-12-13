@@ -73,6 +73,13 @@ import Darwin
         pending.focusedSection = "applications"
         let reported = try JSONDecoder().decode(AgentMainWindow.self, from: JSONEncoder().encode(pending))
         check(reported.focusedSection == "applications" && reported.section == "layouts", "pending keyboard destination is distinct from the active section")
+        let layoutKeys = LayoutShortcuts(defaults:testDefaults,store:preferences.shortcuts,live:false)
+        library.layoutKeys = layoutKeys
+        let assigned = ShortcutChord(key:16,modifiers:ShortcutChord.hyper,name:"Y")
+        try layoutKeys.set(assigned,for:"Fixture")
+        let listing = await call(AgentRequest(command:.layouts))
+        check(listing.result?.layoutShortcuts?.first?.chord == assigned && listing.result?.layoutShortcuts?.first?.active == false,"layouts reports local shortcut independently of activation")
+        try layoutKeys.set(nil,for:"Fixture")
         let commands = await call(AgentRequest(command:.capabilities)).result?.commands ?? []
         for verb in ["show-applications","show-layouts"] {
             let invocation = try AgentCLI.parse([verb])
@@ -158,7 +165,12 @@ import Darwin
             let answer=await call(AgentRequest(command:command))
             check(answer.ok && answer.result?.tools?.message==command.rawValue,"read-only tool query routes without opening UI")
         }
+        check(await call(AgentRequest(command:.capabilities)).result?.windowActions?.contains("send-space") == true,"send is discoverable")
         var toolRequests:[AgentRequest]=[]
+        for direction in [-1,1] {
+            var send=request(.window);send.action="send-space";send.windowID=7;send.direction=direction
+            toolRequests.append(send)
+        }
         for command in [AgentCommand.appOpen,.newWindow] {var value=request(command);value.bundleID="local.fixture";toolRequests.append(value)}
         var tile=request(.tiling);tile.action="options";tile.gap=12;toolRequests.append(tile)
         var win=request(.window);win.action="geometry";win.windowID=7;win.geometry="centeredHalf";toolRequests.append(win)
@@ -176,6 +188,8 @@ import Darwin
         }
         let contextFlags=["--display","1","--space","42"]
         let invalidToolArgs:[[String]]=[
+            ["window","--action","send-space","--window","7"]+contextFlags,
+            ["window","--action","send-space","--window","7","--direction","0"]+contextFlags,
             ["app-open","--bundle-id","bad/path"]+contextFlags,
             ["window","--action","geometry","--window","7","--geometry","unknown"]+contextFlags,
             ["window","--action","focus","--window","7","--direction","1"]+contextFlags,

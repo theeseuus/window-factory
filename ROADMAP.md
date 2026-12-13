@@ -1,9 +1,9 @@
 # Window Factory roadmap
 
-Version: 1.0
+Version: 1.1
 Updated: 2026-12-13
 
-Build 83 is the baseline. These are proposals and open checks. For shipped
+Build 84 is the source baseline. These are proposals and open checks. For shipped
 behaviour, see the [usage guide](docs/usage.md) and [changelog](CHANGELOG.md).
 
 ## Under discussion — open an application on this desktop
@@ -27,7 +27,7 @@ stop and report what happened without issuing a second request.
 
 | Area | First useful step | Further possibilities |
 | --- | --- | --- |
-| Layout management | Expose the existing CLI rename operation in the library. | Duplicate or update a layout and bind a shortcut to Restore or Establish. |
+| Layout management | Duplicate or update a saved layout. | Allow choosing Restore instead of Establish for a layout shortcut. |
 | Layout editor | Adjust saved rectangles in the proportional preview. | Add and remove application slots. |
 | Application state | Explore opt-in Safari URL, tab order and selected-tab restoration. | Reuse matching tabs, preserve unrelated tabs and investigate document or chat identity where supported. |
 | Tiling | Save a split tree with a layout. | Independent sessions per desktop, restart recovery and direct split shortcuts. |
@@ -37,6 +37,11 @@ stop and report what happened without issuing a second request.
 | Distribution | Prepare a notarised public build, current screenshots and setup instructions. | Check compatibility across macOS versions and evaluate automatic updates. |
 
 ## Open checks
+
+- **Build 84.** Verify inline edits, shortcut cancellation and persistence,
+  then establish a disposable layout. Send a test window both ways using
+  the shortcuts and CLI. Confirm the source desktop stays active with Debut
+  running and unshifted arrows still follow the window.
 
 - **Move and follow.** A Rex window reached the destination but failed an
   eligibility check before focus was requested. Build 63 added diagnostics.

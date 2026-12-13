@@ -6,6 +6,7 @@ final class DirectSpaceMoveControls {
     private let hud = GeometryHUD()
     private var task: Task<Void,Never>?
     var active = false
+    var sendKeys: [OptionalCommandShortcut] = []
     private var agentRunning=false
     var isMoving: Bool { task != nil || agentRunning }
     var lastResult = "Native Space movement is disabled."
@@ -34,9 +35,14 @@ final class DirectSpaceMoveControls {
         },Unmanaged.passUnretained(self).toOpaque(),&failed)
         guard status == 0 else { active = false; lastResult = "Space shortcut registration failed at arrow \(failed) (status \(status)); other groups are unchanged."; changed?(); throw FactoryError(lastResult) }
         active = true; preferences.spaceMoveEnabled = true
-        lastResult = "Native move-and-follow enabled: Tab + Left / Right."; changed?()
+        lastResult = "Space shortcuts enabled."
+        for key in sendKeys {
+            do { try key.setOwnerEnabled(true) } catch { lastResult = error.localizedDescription }
+        }
+        changed?()
     }
     func disable() {
+        for key in sendKeys { try? key.setOwnerEnabled(false) }
         WFUnregisterSpaceMoveHotKeys(); task?.cancel(); active = false; preferences.spaceMoveEnabled = false
         lastResult = "Space arrows released."; changed?()
     }
@@ -94,7 +100,8 @@ final class DirectSpaceMoveControls {
     }
     private func perform(_ direction: Int,window: LiveWindow,context: Context,prepared: Prepared,diagnostic: SpaceMoveDiagnostics) async throws {
         let entries=prepared.entries,plan=prepared.plan,sourceWindows=prepared.sourceWindows,startingInput=prepared.input
-        let inputObserver=SpaceMoveInputObserver(trace:diagnostic)
+        let follow = diagnostic.report.followRequested != false
+        let inputObserver=SpaceMoveInputObserver(trace:diagnostic, sendKeys:sendKeys.filter(\.active).compactMap(\.chord))
         defer {inputObserver.stop()}
         diagnostic.report.destinationSpace=plan.destination
                 var moved = false,followed = false
@@ -152,7 +159,7 @@ final class DirectSpaceMoveControls {
                         let fresh = try topology(context.display)
                         guard fresh.map(\.id) == entries.map(\.id),fresh.map(\.kind) == entries.map(\.kind) else { diagnostic.report.failedCheck="desktop_topology";throw FactoryError("Desktop order changed; Space command stopped.") }
                     }
-                    try await SpaceMovement.perform(plan,check:{ phase in
+                    try await SpaceMovement.perform(plan,followWindow:follow,check:{ phase in
                         diagnostic.mark(String(describing:phase))
                         try identity()
                         let shown = try current()
@@ -167,7 +174,7 @@ final class DirectSpaceMoveControls {
                             let focusedID=WFWindowID(focused);diagnostic.report.lastFocusedWindowID=focusedID
                             guard focusedID == window.id else { diagnostic.report.failedCheck="focused_window_before_move";throw FactoryError("Focused window changed before movement.") }
                         case .membership,.beforeFollow:
-                            guard shown == plan.source else { throw FactoryError("Desktop changed before follow; command stopped.") }
+                            guard shown == plan.source else { throw FactoryError("Source desktop changed. Command stopped.") }
                         case .following:
                             guard shown == plan.source || shown == plan.destination else { throw FactoryError("User selected another desktop; command stopped.") }
                         case .finish:
@@ -236,17 +243,22 @@ final class DirectSpaceMoveControls {
                             return focusedID == window.id
                         })
                     })
+                    if !follow {
+                        lastResult = "Sent to Desktop \(plan.ordinal)"
+                        return
+                    }
                     lastResult="\(direction<0 ? "←" : "→") Desktop \(plan.ordinal): exact window moved, followed and focused."
                 }catch is CancellationError{throw CancellationError()}catch{
                     let prefix=moved ? (followed ? "Move/follow dispatched. " : "Move dispatched. ") : ""
                     throw FactoryError(prefix+error.localizedDescription)
                 }
     }
-    func run(_ direction: Int) {
+    func run(_ direction: Int, follow: Bool = true) {
         guard active else{return}
         guard !isMoving else {diagnostic?.report.ignoredMoveRequests += 1;return}
         guard !workspaceBusy() else{return}
         let trace=beginDiagnostic(direction,invocation:"shortcut")
+        trace.report.followRequested = follow
         do {
             let (window,context)=try snapshot();recordTarget(trace,window:window,context:context)
             willMove?();trace.mark("preparation");let prepared=try prepare(direction,window:window,context:context)
@@ -258,9 +270,10 @@ final class DirectSpaceMoveControls {
             }
         }catch{lastResult=error.localizedDescription;trace.finish("failed",detail:lastResult);hud.show(lastResult);changed?()}
     }
-    func forAgent(_ direction: Int,id: UInt32,context: Context) async throws->UInt64 {
+    func forAgent(_ direction: Int,id: UInt32,context: Context,follow: Bool = true) async throws->UInt64 {
         guard !isMoving else{throw AgentFailure("busy","Space owner is busy.")}
         let trace=beginDiagnostic(direction,invocation:"agent")
+        trace.report.followRequested = follow
         do {
             let (window,actual)=try snapshot();recordTarget(trace,window:window,context:actual)
             guard window.id==id,actual.display==context.display,actual.space==context.space else{throw AgentFailure("window_changed","Exact move target changed.")}
@@ -270,5 +283,5 @@ final class DirectSpaceMoveControls {
             trace.finish("succeeded");return prepared.plan.destination
         } catch {trace.finish(error is CancellationError ? "cancelled" : "failed",detail:error.localizedDescription);throw error}
     }
-    func stop() { WFUnregisterSpaceMoveHotKeys(); task?.cancel(); active = false; hud.stop() }
+    func stop() { sendKeys.forEach { $0.stop() }; WFUnregisterSpaceMoveHotKeys(); task?.cancel(); active = false; hud.stop() }
 }

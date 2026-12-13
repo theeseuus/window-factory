@@ -6,6 +6,17 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
     var improvements: ImprovementsWindow?
     var systemCommands: SystemCommands?
     var tilingShortcut: OptionalCommandShortcut?
+    var layoutKeys: LayoutShortcuts?
+    private var sendKeys: [OptionalCommandShortcut] = []
+    private func reservations(except command: OptionalCommand? = nil, apps: Bool = true,
+                              layouts: Bool = true, system: Bool = true) -> [ShortcutAssignment] {
+        var list = apps ? applications?.reservedShortcuts ?? [] : []
+        let keys = [newWindowShortcut,tilingShortcut].compactMap { $0 } + sendKeys
+        list += keys.filter { $0.command != command }.flatMap(\.reserved)
+        if system { list += systemCommands?.reserved ?? [] }
+        if layouts { list += layoutKeys?.reserved ?? [] }
+        return list
+    }
     var newWindowShortcut: OptionalCommandShortcut?
     var newWindow: NewWindowAction?
     private let newWindowHUD = GeometryHUD()
@@ -64,21 +75,48 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
             let bindings = preview ? nil : KeybindingManager(store:preferences.shortcuts)
             keybindings = bindings
             let appLauncher = ApplicationLauncher(shortcuts:preferences.shortcuts,live:!preview);applications=appLauncher
-            let creationKey = preview ? nil : OptionalCommandShortcut(store:preferences.shortcuts,others:{[weak self,weak appLauncher] in (appLauncher?.reservedShortcuts ?? [])+(self?.tilingShortcut?.reserved ?? [])+(self?.systemCommands?.reserved ?? [])});newWindowShortcut=creationKey
-            let tilingKey = preview ? nil : OptionalCommandShortcut(command:.tilingControls,store:preferences.shortcuts,others:{[weak self,weak creationKey,weak appLauncher] in (appLauncher?.reservedShortcuts ?? [])+(creationKey?.reserved ?? [])+(self?.systemCommands?.reserved ?? [])});tilingShortcut=tilingKey
-            let system = preview ? nil : SystemCommands(preferences:preferences,store:preferences.shortcuts,others:{[weak self,weak appLauncher] in (appLauncher?.reservedShortcuts ?? [])+(self?.newWindowShortcut?.reserved ?? [])+(self?.tilingShortcut?.reserved ?? [])})
-            systemCommands=system
-            let optionalKeys=[creationKey,tilingKey].compactMap{$0}+(system?.shortcuts ?? [])
+            func commandKey(_ command: OptionalCommand) -> OptionalCommandShortcut? {
+                guard !preview else { return nil }
+                return OptionalCommandShortcut(command:command,store:preferences.shortcuts,others:{ [weak self] in
+                    self?.reservations(except:command) ?? []
+                })
+            }
+            let creationKey = commandKey(.newCodexWindow)
+            newWindowShortcut = creationKey
+            let tilingKey = commandKey(.tilingControls)
+            tilingShortcut = tilingKey
+            let system = preview ? nil : SystemCommands(preferences:preferences,store:preferences.shortcuts,
+                others:{ [weak self] in self?.reservations(system:false) ?? [] })
+            systemCommands = system
+            for command in [OptionalCommand.sendLeft,.sendRight] {
+                guard let key = commandKey(command) else { continue }
+                key.action = { [weak self] in self?.spaceMove?.run(command == .sendLeft ? -1 : 1, follow:false) }
+                key.changed = { [weak self] in self?.shortcutReference?.refresh() }
+                sendKeys.append(key)
+            }
+            let optionalKeys = [creationKey,tilingKey].compactMap{$0} + (system?.shortcuts ?? []) + sendKeys
             creationKey?.action = { [weak self] in self?.newCodexWindow(nil) }
             tilingKey?.action = { [weak self] in self?.showTiling(nil) }
-            appLauncher.additionalShortcuts = { [weak self] in (self?.newWindowShortcut?.reserved ?? [])+(self?.tilingShortcut?.reserved ?? [])+(self?.systemCommands?.reserved ?? []) }
-            bindings?.additionalShortcuts = { [weak self,weak appLauncher] in (appLauncher?.reservedShortcuts ?? [])+(self?.newWindowShortcut?.reserved ?? [])+(self?.tilingShortcut?.reserved ?? [])+(self?.systemCommands?.reserved ?? []) }
+            appLauncher.additionalShortcuts = { [weak self] in self?.reservations(apps:false) ?? [] }
+            bindings?.additionalShortcuts = { [weak self] in self?.reservations() ?? [] }
             try bindings?.restore()
             shortcutReference = ShortcutReferenceWindow(preferences:preferences)
             settings = SettingsWindow(store:store,preferences:preferences,keybindings:bindings)
             settings?.systemCommands=system;shortcutReference?.systemCommands=system
             settings?.shortcutEditor.optionalCommands=optionalKeys;shortcutReference?.optionalCommands=optionalKeys
             library = LibraryWindow(store:store,registry:registry,preview:preview,preferences:preferences,launcher:preview ? nil : appLauncher)
+            if !preview {
+                let keys = LayoutShortcuts(defaults:.standard,store:preferences.shortcuts,live:true)
+                layoutKeys = keys
+                keys.others = { [weak self] in self?.reservations(layouts:false) ?? [] }
+                keys.establish = { [weak self] name in self?.library?.establishFromShortcut(name) }
+                keys.changed = { [weak self] in self?.shortcutReference?.refresh() }
+                shortcutReference?.layoutKeys = keys
+                do { try keys.load(names:Set(store.catalog.recipes.keys)) }
+                catch { library?.status.stringValue = "Layout shortcuts could not be loaded." }
+                library?.layoutKeys = keys
+                library?.reload()
+            }
             settings?.onImport = { [weak self] in if self?.library?.show() == true { self?.library?.importLayouts() } }
             settings?.onExport = { [weak self] in if self?.library?.show() == true { self?.library?.exportLayouts() } }
             settings?.onReport = { [weak self] in self?.library?.showReport() }
@@ -101,6 +139,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
                 launchControls.toggleLibrary = { [weak self] in self?.library?.toggle(.layouts) }
                 launchControls.toggleShortcuts = { [weak self] in self?.toggleShortcuts() }
                 launchControls.changed = { [weak self,weak launchControls] in
+                    self?.layoutKeys?.setEnabled(launchControls?.active == true)
                     for key in optionalKeys where key.definition.group == .library {do {try key.setOwnerEnabled(launchControls?.active == true)}catch{self?.library?.status.stringValue=error.localizedDescription}}
                     self?.settings?.refresh(); self?.shortcutReference?.refresh()
                 }
@@ -147,6 +186,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
                 settings?.accordion = accordionControls; shortcutReference?.accordion = accordionControls
                 accordionControls.restorePreference()
                 let spaceControls = DirectSpaceMoveControls(preferences:preferences); spaceMove = spaceControls
+                spaceControls.sendKeys = sendKeys
                 spaceControls.workspaceBusy = { [weak self] in self?.library?.task != nil || self?.library?.frozen != nil || self?.switcher?.isOpen == true }
                 spaceControls.changed = { [weak self] in self?.settings?.refresh(); self?.shortcutReference?.refresh(); self?.spaceIndicator?.scheduleRefresh() }
                 settings?.spaceMove = spaceControls; shortcutReference?.spaceMove = spaceControls
@@ -168,6 +208,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
                 let service=AgentService(preferences:preferences,library:library);agent=service;settings?.agent=service
                 service.improvementOperation = { try await dispatcher.handle($0) }
                 service.extraBusy = { [weak self] in self?.geometry?.isBusy == true || self?.focus?.isBusy == true || self?.stash?.isBusy == true || self?.accordion?.isBusy == true || self?.spaceMove?.isMoving == true || self?.switcher?.isOpen == true || self?.tiling?.controller.isBusy == true || self?.newWindow?.isBusy == true || self?.applications?.isLaunching == true || self?.systemCommands?.isBusy == true }
+                library.shortcutBlocked = { [weak service] in service?.extraBusy() != false }
                 let tools=AgentTools(library:library,apps:appLauncher,creation:creator,tiling:feature.controller);agentTools=tools
                 let direct=AgentDirectWindows(geometry:geometry!,stash:stash!,move:spaceMove!,accordion:accordion!);agentWindows=direct
                 tools.windowOperation={ [weak direct] request,context,window in guard let direct else{throw AgentFailure("unavailable","Window owners unavailable.")};return try await direct.perform(request,context:context,window:window)}
@@ -200,6 +241,8 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
                 ("Capture",#selector(LibraryWindow.startCapture),"n",.command),
                 ("Restore",#selector(LibraryWindow.restoreLayout),"\r",[]),
                 ("Establish",#selector(LibraryWindow.establishLayout),"\r",.command),
+                ("Rename",#selector(LibraryWindow.renameLayout),"",[]),
+                ("Assign Shortcut",#selector(LibraryWindow.recordLayoutShortcut),"",[]),
                 ("Search",#selector(LibraryWindow.focusSearch),"f",.command),
                 ("Move Layout Up",#selector(LibraryWindow.moveLayoutUp),"\u{f700}",.option),
                 ("Move Layout Down",#selector(LibraryWindow.moveLayoutDown),"\u{f701}",.option),
@@ -285,7 +328,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
         library?.show();return true
     }
     func applicationDidBecomeActive(_ notification: Notification) { library?.updateButtons(); launcher?.refreshLoginState(); settings?.refresh() }
-    func applicationWillTerminate(_ notification: Notification) { improvementDispatcher?.stop(); systemCommands?.stop(); tilingShortcut?.stop();newWindowShortcut?.stop();newWindow?.stop();newWindowHUD.stop();tiling?.stop();applications?.stop();agent?.stop(); launcher?.stop(); spaceIndicator?.stop(); spaceMove?.stop(); accordion?.stop(); switcher?.stop(); stash?.stop(); shortcutReference?.stop(); focus?.stop(); geometry?.stop(); library?.stop(); settings?.stop() }
+    func applicationWillTerminate(_ notification: Notification) { layoutKeys?.setEnabled(false); improvementDispatcher?.stop(); systemCommands?.stop(); tilingShortcut?.stop();newWindowShortcut?.stop();newWindow?.stop();newWindowHUD.stop();tiling?.stop();applications?.stop();agent?.stop(); launcher?.stop(); spaceIndicator?.stop(); spaceMove?.stop(); accordion?.stop(); switcher?.stop(); stash?.stop(); shortcutReference?.stop(); focus?.stop(); geometry?.stop(); library?.stop(); settings?.stop() }
 }
 
 @main
