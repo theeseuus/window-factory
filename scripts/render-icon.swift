@@ -15,8 +15,13 @@ enum RenderIcon {
         context.cgContext.translateBy(x: 0, y: 1024)
         context.cgContext.scaleBy(x: 1, y: -1)
         let canvas = NSRect(x: 0, y: 0, width: 1024, height: 1024)
-        NSColor.black.setFill()
-        canvas.fill()
+        let glacier = NSGradient(colors: [
+            NSColor(srgbRed: 242/255, green: 253/255, blue: 1, alpha: 1),
+            NSColor(srgbRed: 145/255, green: 222/255, blue: 1, alpha: 1),
+            NSColor(srgbRed: 73/255, green: 133/255, blue: 239/255, alpha: 1)
+        ])!
+        glacier.draw(from: CGPoint(x: 195, y: 0), to: CGPoint(x: 829, y: canvas.height),
+                     options: [.drawsBeforeStartingLocation, .drawsAfterEndingLocation])
         PaneMark.drawArtwork(center: CGPoint(x: canvas.midX, y: canvas.midY), side: canvas.width)
         NSGraphicsContext.restoreGraphicsState()
         try pixels.representation(using: .png, properties: [:])!.write(

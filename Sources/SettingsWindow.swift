@@ -305,7 +305,6 @@ final class SettingsWindow: NSObject,NSWindowDelegate {
         let show = dockIcon.state == .on
         if NSApp.setActivationPolicy(show ? .regular : .accessory) {
             preferences.showDockIcon = show
-            if show { DockTileView.install(on: NSApp.dockTile) }
         }
         refresh()
     }

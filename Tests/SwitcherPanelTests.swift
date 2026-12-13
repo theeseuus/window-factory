@@ -104,30 +104,6 @@ import AppKit
         check(!FactoryPreferences(defaults:dockDefaults).showDockIcon,"Dock visibility survives preference reload")
         dockPreferences.showDockIcon = true
         check(FactoryPreferences(defaults:dockDefaults).showDockIcon,"Dock visibility restores independently")
-        for factor in [1, 2] {
-            let size = 41 * factor
-            let tile = DockTileView(frame: NSRect(x: 0, y: 0, width: size, height: size))
-            let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size,
-                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-            let context = NSGraphicsContext(bitmapImageRep: bitmap)!
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current = context
-            context.cgContext.clear(tile.bounds)
-            context.cgContext.translateBy(x: 0, y: CGFloat(size))
-            context.cgContext.scaleBy(x: 1, y: -1)
-            tile.draw(tile.bounds)
-            NSGraphicsContext.restoreGraphicsState()
-            func pixel(_ x: Int, _ y: Int) -> NSColor {
-                bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
-            }
-            let rows = (0..<size).filter { pixel(size/2, $0).alphaComponent > 0.5 }
-            check(rows == Array(3*factor..<38*factor), "Dock face is centered and spans 35 of 41 units")
-            check(pixel(3*factor, 3*factor).alphaComponent == 0 && pixel(size/2, 4*factor).blueComponent < 0.01,
-                  "Dock face has transparent corners and a black edge")
-            check(tile.isFlipped && pixel(10*factor, 12*factor).blueComponent > 0.2 &&
-                  pixel(5*factor, 12*factor).blueComponent < 0.01, "Dock artwork stays inside the original pane bounds")
-        }
         let settingsStore = try LayoutStore(url:URL(fileURLWithPath:NSTemporaryDirectory()).appendingPathComponent("wf-settings-\(UUID().uuidString).json"))
         let uiRegistry = AdapterRegistry(schemaVersion:1,adapters:[])
         let layoutUI = LibraryWindow(store:settingsStore,registry:uiRegistry,preview:false,preferences:dockPreferences)

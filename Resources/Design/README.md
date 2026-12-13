@@ -1,15 +1,20 @@
 # Window Factory icon
 
-Version: 1.3
+Version: 1.4
 Updated: 2026-12-13
+
+## Glacier — build 83
+
+Finder and the Dock use the same bundled icon, including while the app runs.
+The master has a diagonal gradient from ice blue through cyan to blue behind
+the six panes. macOS supplies the outer mask. Dock visibility and the Dock
+menu are independent of the artwork.
 
 ## Running Dock tile — build 82
 
-While the Dock icon is visible, `DockTileView` draws the running app's tile.
-At the 41-pixel reference size, its black background spans 35 pixels and the
-blue panes keep their original 33-pixel canvas. Both scale with the tile.
-The view is installed at launch and when the Dock icon is shown again.
-Finder and the pinned icon after quit still use the bundled artwork.
+Build 82 used a custom running tile with a 35-pixel black background and a
+33-pixel pane canvas at the 41-pixel reference size. After quit, the pinned
+icon reverted to the smaller system rendering. Build 83 removed that override.
 
 ## Layout panes — builds 79 and 80
 

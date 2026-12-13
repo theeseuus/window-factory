@@ -1,5 +1,11 @@
 # Source baseline
 
+## 2026-12-13 — Glacier app icon, build 83
+
+- Use the standard macOS icon for Finder and both Dock states. Replace
+  the black background with Glacier and remove the custom running tile.
+  The six panes, Dock visibility setting and Dock menu are unchanged.
+
 ## 2026-12-13 — Running Dock icon, build 82
 
 - Enlarge the black background in the running app's Dock tile. Keep the

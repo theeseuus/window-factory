@@ -29,7 +29,6 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
     var focus: DirectFocusControls?
     var geometry: DirectWindowControls?
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if NSApp.activationPolicy() == .regular { DockTileView.install(on: NSApp.dockTile) }
         do {
             let args = CommandLine.arguments
             let preview = args.contains("--preview")
