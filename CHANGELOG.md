@@ -1,5 +1,10 @@
 # Source baseline
 
+## 2026-12-13 — Establish label, build 81
+
+- Shorten the library button, Layout menu and right-click action to Establish.
+  Command-Return and the CLI still establish the layout on the current desktop.
+
 ## 2026-12-13 — Dock contrast and Capture label, build 80
 
 - Use opaque black to the edge of the app icon. Retain the system mask and

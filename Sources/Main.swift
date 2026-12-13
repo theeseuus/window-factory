@@ -199,7 +199,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
             let commands: [(String,Selector,String,NSEvent.ModifierFlags)] = [
                 ("Capture",#selector(LibraryWindow.startCapture),"n",.command),
                 ("Restore",#selector(LibraryWindow.restoreLayout),"\r",[]),
-                ("Establish here",#selector(LibraryWindow.establishLayout),"\r",.command),
+                ("Establish",#selector(LibraryWindow.establishLayout),"\r",.command),
                 ("Search",#selector(LibraryWindow.focusSearch),"f",.command),
                 ("Move Layout Up",#selector(LibraryWindow.moveLayoutUp),"\u{f700}",.option),
                 ("Move Layout Down",#selector(LibraryWindow.moveLayoutDown),"\u{f701}",.option),

@@ -1,6 +1,6 @@
 # Window Factory
 
-Version: 1.12
+Version: 1.13
 Updated: 2026-12-13
 
 <img src="Resources/WindowFactory.icon/Assets/WindowFactory.png" width="128" alt="Window Factory six-pane app icon">
@@ -10,8 +10,8 @@ Spaces. Built with Swift, AppKit and a small Objective-C system bridge.
 
 - **Capture** the eligible windows on the current desktop as a named layout.
 - **Restore** existing windows to a saved layout.
-- **Establish here** create supported missing windows, reuse existing matches and
-  verify their positions without duplicating them on repeat.
+- **Establish** a layout on the current desktop. Reuse matching windows, create
+  missing ones where supported and verify their positions without duplicating them.
 - Use size/position cycles, directional focus, stash/restore, accordion and a
   desktop-grouped window switcher.
 - Move a window to an adjacent Space and follow it, with frame/focus checks.

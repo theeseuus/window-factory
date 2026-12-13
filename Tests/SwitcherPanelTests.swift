@@ -109,9 +109,12 @@ import AppKit
         let layoutUI = LibraryWindow(store:settingsStore,registry:uiRegistry,preview:false,preferences:dockPreferences)
         check(layoutUI.capture.title == "Capture  ⌘N" && layoutUI.capture.action == #selector(LibraryWindow.startCapture),
               "Capture shows its shortcut and keeps its naming action")
+        check(layoutUI.establish.title == "Establish  ⌘↩" && layoutUI.establish.action == #selector(LibraryWindow.establishLayout),
+              "Establish keeps its action and Command-Return hint")
         dockPreferences.showShortcutHints = false
         layoutUI.applyPreferences()
         check(layoutUI.capture.title == "Capture", "Capture has no ellipsis with shortcut hints off")
+        check(layoutUI.establish.title == "Establish", "Establish uses the same label with shortcut hints off")
         dockPreferences.showShortcutHints = true
         layoutUI.applyPreferences()
         let rowA = Recipe(name:"A",capturedAt:"fixture",windows:[])
@@ -120,7 +123,7 @@ import AppKit
         layoutUI.table.selectRowIndexes(IndexSet(integer:0),byExtendingSelection:false)
         let rowMenu = layoutUI.contextMenu(for:1)!
         check(layoutUI.selected?.name == "B","context menu selects the clicked row, not the prior selection")
-        check(rowMenu.items.filter{!$0.isSeparatorItem}.map(\.title) == ["Restore","Establish here","Delete…"],"layout context menu exposes existing actions")
+        check(rowMenu.items.filter{!$0.isSeparatorItem}.map(\.title) == ["Restore","Establish","Delete…"],"layout context menu exposes existing actions")
         check(rowMenu.items.last?.action == #selector(LibraryWindow.deleteLayout) && rowMenu.items.last?.target === layoutUI,"context Delete uses existing confirmation path")
         check(layoutUI.delete.action == #selector(LibraryWindow.deleteLayout) && layoutUI.delete.isEnabled,"visible Delete uses same action without requiring Accessibility")
         check(layoutUI.contextMenu(for:-1) == nil && layoutUI.selected?.name == "B","blank right click cannot target an old selection")

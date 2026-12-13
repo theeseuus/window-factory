@@ -77,7 +77,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
     let save = NSButton(title:"Save",target:nil,action:nil)
     let capture = NSButton(title:"Capture",target:nil,action:nil)
     let restore = NSButton(title:"Restore",target:nil,action:nil)
-    let establish = NSButton(title:"Establish here",target:nil,action:nil)
+    let establish = NSButton(title:"Establish",target:nil,action:nil)
     let delete = NSButton(title:"Delete…",target:nil,action:nil)
     let cancel = NSButton(title:"Cancel",target:nil,action:nil)
     let shortcuts = NSButton(title:"Shortcuts…",target:nil,action:nil)
@@ -243,7 +243,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         updatePreviewAspect()
         capture.title = preferences.showShortcutHints ? "Capture  ⌘N" : "Capture"
         restore.title = preferences.showShortcutHints ? "Restore  ↩" : "Restore"
-        establish.title = preferences.showShortcutHints ? "Establish here  ⌘↩" : "Establish here"
+        establish.title = preferences.showShortcutHints ? "Establish  ⌘↩" : "Establish"
         save.title = preferences.showShortcutHints ? "Save  ↩" : "Save"
         cancel.title = preferences.showShortcutHints ? "Cancel  ⎋" : "Cancel"
     }
@@ -322,7 +322,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, NS
         table.selectRowIndexes(IndexSet(integer:row),byExtendingSelection:false)
         drawing.recipe = selected; updateButtons()
         let menu = NSMenu()
-        for (title,action) in [("Restore",#selector(restoreLayout)),("Establish here",#selector(establishLayout)),("Delete…",#selector(deleteLayout))] {
+        for (title,action) in [("Restore",#selector(restoreLayout)),("Establish",#selector(establishLayout)),("Delete…",#selector(deleteLayout))] {
             if action == #selector(deleteLayout) { menu.addItem(.separator()) }
             let item = menu.addItem(withTitle:title,action:action,keyEquivalent:"")
             item.target = self
