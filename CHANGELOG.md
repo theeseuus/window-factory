@@ -10,6 +10,23 @@
 - Group the desktop badge menu by navigation, actions, settings and help,
   with Quit at the bottom.
 
+### Installed build 84 checks
+
+- In a disposable catalog, clicking the name started editing. Escape cancelled
+  the rename and Return saved it. The shortcut recorder accepted Escape to
+  cancel and Delete to clear the binding without deleting the layout.
+- Keyboard Shortcuts displayed the recorded binding and both Send commands.
+  Establish placed the test window at the expected frame. A second press
+  reused the same window ID and frame without creating a duplicate.
+- With Debut running, macOS System Events sent the configured Hyper+Shift+Left
+  and Hyper+Shift+Right chords. Separate test windows reached desktops 1 and 3
+  while desktop 2 stayed active. The agent CLI also sent a window right.
+  Independent membership checks confirmed each destination, and the movement
+  reports showed no follow request or dispatch.
+- After testing, both original catalog files matched their pre-test hashes.
+  Layout order and control preferences matched, and Accessibility and Agent
+  access remained enabled.
+
 ## 2026-12-13 — Glacier app icon, build 83
 
 - Use the standard macOS icon for Finder and both Dock states. Replace

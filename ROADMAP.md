@@ -1,6 +1,6 @@
 # Window Factory roadmap
 
-Version: 1.1
+Version: 1.2
 Updated: 2026-12-13
 
 Build 84 is the source baseline. These are proposals and open checks. For shipped
@@ -38,11 +38,11 @@ stop and report what happened without issuing a second request.
 
 ## Open checks
 
-- **Build 84.** Verify inline edits, shortcut cancellation and persistence,
-  then establish a disposable layout. Send a test window both ways using
-  the shortcuts and CLI. Confirm the source desktop stays active with Debut
-  running and unshifted arrows still follow the window.
-
+- **Build 84 in daily use.** Try Tab+Shift+Left/Right on the physical keyboard
+  with Debut running. Check when Send is preferable to Move and Follow, and
+  confirm Tab+Left/Right still follows. Remaining live checks include CLI Send
+  left and a layout shortcut surviving an app restart. See the
+  [installed build results](CHANGELOG.md#installed-build-84-checks).
 - **Move and follow.** A Rex window reached the destination but failed an
   eligibility check before focus was requested. Build 63 added diagnostics.
   If it recurs, inspect `status.lastSpaceMove` before the next move replaces
