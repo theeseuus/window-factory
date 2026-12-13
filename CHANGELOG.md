@@ -1,5 +1,13 @@
 # Source baseline
 
+## 2026-12-13 — Running Dock icon, build 82
+
+- Enlarge the black background in the running app's Dock tile. Keep the
+  six-pane drawing at its original scale and the Finder icon unchanged.
+- Verified the installed tile at normal Dock size. Its black face spans
+  35 pixels beside a 33-pixel neighbouring icon on the test display.
+  The Finder master and packaged ICNS match build 81 byte for byte.
+
 ## 2026-12-13 — Establish label, build 81
 
 - Shorten the library button, Layout menu and right-click action to Establish.

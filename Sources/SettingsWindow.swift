@@ -303,7 +303,10 @@ final class SettingsWindow: NSObject,NSWindowDelegate {
     }
     @objc private func changeDock() {
         let show = dockIcon.state == .on
-        if NSApp.setActivationPolicy(show ? .regular : .accessory) { preferences.showDockIcon = show }
+        if NSApp.setActivationPolicy(show ? .regular : .accessory) {
+            preferences.showDockIcon = show
+            if show { DockTileView.install(on: NSApp.dockTile) }
+        }
         refresh()
     }
     @objc private func changeIndicator() { if indicatorEnabled.state == .on { spaceIndicator?.enable() } else { spaceIndicator?.disable() }; refresh() }

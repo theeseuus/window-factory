@@ -17,10 +17,7 @@ enum RenderIcon {
         let canvas = NSRect(x: 0, y: 0, width: 1024, height: 1024)
         NSColor.black.setFill()
         canvas.fill()
-        PaneMark.draw(in: CGRect(x: 84, y: 136, width: 856, height: 752),
-                      stroke: NSColor(srgbRed: 0, green: 0.46, blue: 1, alpha: 1),
-                      fill: NSColor(srgbRed: 0.04, green: 0.17, blue: 0.29, alpha: 1),
-                      line: 15, gap: 9, radius: 38)
+        PaneMark.drawArtwork(center: CGPoint(x: canvas.midX, y: canvas.midY), side: canvas.width)
         NSGraphicsContext.restoreGraphicsState()
         try pixels.representation(using: .png, properties: [:])!.write(
             to: URL(fileURLWithPath: CommandLine.arguments[1]), options: .atomic)

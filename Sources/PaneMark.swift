@@ -22,6 +22,16 @@ enum PaneMark {
         }
     }
 
+    /// The six blue panes, independent of the background and its mask.
+    static func drawArtwork(center: CGPoint, side: CGFloat) {
+        let scale = side / 1024
+        draw(in: CGRect(x: center.x - 428 * scale, y: center.y - 376 * scale,
+                        width: 856 * scale, height: 752 * scale),
+             stroke: NSColor(srgbRed: 0, green: 0.46, blue: 1, alpha: 1),
+             fill: NSColor(srgbRed: 0.04, green: 0.17, blue: 0.29, alpha: 1),
+             line: 15 * scale, gap: 9 * scale, radius: 38 * scale)
+    }
+
     static func sidebarIcon() -> NSImage {
         let icon = NSImage(size: NSSize(width: 20, height: 20), flipped: true) { bounds in
             // Share the edges at this scale so the two smallest panes stay open.

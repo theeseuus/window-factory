@@ -1,7 +1,15 @@
 # Window Factory icon
 
-Version: 1.2
+Version: 1.3
 Updated: 2026-12-13
+
+## Running Dock tile — build 82
+
+While the Dock icon is visible, `DockTileView` draws the running app's tile.
+At the 41-pixel reference size, its black background spans 35 pixels and the
+blue panes keep their original 33-pixel canvas. Both scale with the tile.
+The view is installed at launch and when the Dock icon is shown again.
+Finder and the pinned icon after quit still use the bundled artwork.
 
 ## Layout panes — builds 79 and 80
 
