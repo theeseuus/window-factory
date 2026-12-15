@@ -2,10 +2,38 @@ import Foundation
 import Darwin
 
 enum AgentCLI {
-    static let help = """
-    Window Factory CLI (JSON; running app and Agent access required)
-      window-factory status | capabilities | layouts | apps | tiling-status | layout-export
-      window-factory show-applications | show-layouts   (brings the shared window forward)
+    static func geometryTable(_ rows: [AgentGeometryShortcut], heading: String) -> String {
+        func row(_ name: String, _ key: String, _ action: String) -> String {
+            name + String(repeating: " ", count: max(2, 22-name.count)) +
+            key + String(repeating: " ", count: max(2, 14-key.count)) + action
+        }
+        return ([row("--geometry", heading, "Action")] + rows.map { row($0.name, $0.shortcut, $0.title) })
+            .joined(separator: "\n")
+    }
+    static let geometryHelp = """
+    Window geometry (case-sensitive). ⌃ Control  ⌥ Option  ⇧ Shift  ⌘ Command  ↩ Return
+    One-eighth cycles around a 4 × 2 grid. Use eighthsNext or eighthsPrevious.
+    Replace example IDs with current values from status and windows:
+    \(example)
+    Configured bindings: window-factory geometry --table (omit --table for JSON)
+
+    \(geometryTable(AgentGeometryShortcut.list { $0.standard }, heading: "Default"))
+    """
+    static let example = """
+      window-factory status --table
+      window-factory windows --display 1 --space 42 --table
+      window-factory window --action geometry --window 7 --display 1 --space 42 --geometry eighthsNext --wait
+    """
+    static let quickStart = """
+    Window Factory — find a window, then act on its ID
+    Run Window Factory with Settings → General → Agent access enabled.
+    Replace 1, 42 and 7 below with the display, Space and window IDs you find.
+    \(example)
+    Check result.job.status for succeeded and result.job.tools.frame for placement.
+    Run window-factory geometry --help for names and default shortcuts.
+    Use --table on status, windows or geometry for a short view. Omit it for JSON.
+    """
+    static let improvementHelp = """
       window-factory improvement-codex-create-project --name NAME --repository PATH --request-id UUID
       window-factory improvement-codex-new-chat --codex-project SERVER_UUID --repository PATH --request-id UUID
       window-factory improvement-codex-projects
@@ -28,13 +56,28 @@ enum AgentCLI {
       window-factory improvement-update --improvement UUID --revision N --state STATE --note TEXT [--target-build N]
         States: queued, working, needs-input, implemented (requires target build), declined
         Improvement records are immediate local operations; no desktop context or --wait.
-      window-factory windows --display ID --space ID
-      window-factory capture --name NAME --display ID --space ID [--replace] [--wait]
-      window-factory restore|establish --name NAME --display ID --space ID [--wait]
-      window-factory app-open|new-window --bundle-id ID --display ID --space ID [--wait]
+    """
+    static let windowHelp = """
       window-factory window --action ACTION --window ID --display ID --space ID [--wait]
         Actions: geometry (--geometry COMMAND), focus, stash, restore-stash,
                  move-space (follow) or send-space (stay here) with --direction -1|1, accordion
+    """
+    static let help = """
+    \(quickStart)
+
+    Discover and inspect
+      window-factory status | capabilities | layouts | apps | tiling-status | layout-export
+      window-factory windows --display ID --space ID [--table]
+      window-factory geometry [--table]   (configured shortcuts)
+      window-factory window --help | geometry --help   (offline reference)
+      window-factory improvements --help   (report issues and manage handoffs)
+
+    Window and desktop actions
+    \(windowHelp)
+      window-factory show-applications | show-layouts   (bring the shared window forward)
+      window-factory capture --name NAME --display ID --space ID [--replace] [--wait]
+      window-factory restore|establish --name NAME --display ID --space ID [--wait]
+      window-factory app-open|new-window --bundle-id ID --display ID --space ID [--wait]
       window-factory tiling --action ACTION --display ID --space ID [--wait]
         Actions: enable, disable, pause, resume, balance, restore-positions,
                  select|float|rejoin|swap (--window ID),
@@ -49,16 +92,68 @@ enum AgentCLI {
     Desktop mutations require the current display/Space IDs from status. Reuse a request ID
     only for the identical request. Accepted jobs are not completed operations.
     Agent access and permission grants remain controlled in Settings.
+
+    \(geometryHelp)
     """
-    struct Invocation {var request: AgentRequest;var waitSeconds=0}
+    static func helpText(_ args: [String]) -> String? {
+        switch args {
+        case []: return quickStart + "\nRun window-factory --help for commands."
+        case ["--help"], ["help"]: return help
+        case ["improvements","--help"], ["help","improvements"]: return improvementHelp
+        case ["status","--help"], ["windows","--help"], ["help","status"], ["help","windows"]: return quickStart
+        case ["geometry","--help"], ["help","geometry"], ["window","--action","geometry","--help"]:
+            return geometryHelp
+        case ["window","--help"], ["help","window"]:
+            return windowHelp + "\n\n" + geometryHelp
+        default: return nil
+        }
+    }
+    static func table(_ result: AgentPayload?, for command: AgentCommand) throws -> String {
+        func frame(_ rect: Frame) -> String {
+            String(format:"%.0f,%.0f  %.0f×%.0f",rect.x,rect.y,rect.w,rect.h)
+        }
+        switch command {
+        case .status:
+            if let status=result?.status {
+                let header = "Agent access \(status.agentAccess ? "on" : "off")   Accessibility \(status.accessibility ? "allowed" : "required")   Busy \(status.busy ? "yes" : "no")"
+                let rows = status.desktops.map { "\($0.display)\t\($0.space)\t\(frame($0.frame))" }
+                return ([header,"Display\tSpace\tX,Y  Width×Height"] + rows).joined(separator:"\n")
+            }
+        case .windows:
+            if let windows=result?.windows {
+                if windows.isEmpty { return "No eligible windows on this desktop." }
+                let rows = windows.map { window in
+                    let app = "\(window.appName) (\(window.bundleID))".components(separatedBy:.controlCharacters).joined(separator:" ")
+                    return "\(window.id)\t\(frame(window.frame))\t\(app)"
+                }
+                return (["Window\tX,Y  Width×Height\tApplication"] + rows).joined(separator:"\n")
+            }
+        case .geometry:
+            if let rows=result?.geometryShortcuts, let enabled=result?.geometryShortcutsEnabled {
+                return "Geometry shortcuts \(enabled ? "on" : "off")\n" + geometryTable(rows, heading:"Configured")
+            }
+        default: break
+        }
+        throw AgentFailure("unavailable","No table available for this response. Try window-factory --help.")
+    }
+    struct Invocation {var request: AgentRequest;var waitSeconds=0;var table=false}
     static func parse(_ args: [String]) throws -> Invocation {
         guard let first=args.first,let command=AgentCommand(rawValue:first) else {throw AgentFailure("invalid_command","Use --help to list commands.")}
         var request=AgentRequest(command:command),wait=0,index=1,seen=Set<String>()
         while index<args.count {
             let flag=args[index];guard seen.insert(flag).inserted else {throw AgentFailure("invalid_arguments","Duplicate option: \(flag)")};index+=1
+            if flag=="--table" {
+                guard [.status,.windows,.geometry].contains(command) else {
+                    throw AgentFailure("invalid_arguments","Use --table only with status, windows or geometry.")
+                }
+                continue
+            }
             if flag=="--confirm" {request.confirm=true;continue}
             if flag=="--replace" {request.replace=true;continue}
             if flag=="--wait" {wait=60;continue}
+            if flag=="--geometry" && (index==args.count || args[index].hasPrefix("--")) {
+                throw AgentFailure.invalidGeometry
+            }
             guard index<args.count else {throw AgentFailure("invalid_arguments","Missing value for \(flag).")}
             let value=args[index];index+=1
             switch flag {
@@ -104,7 +199,7 @@ enum AgentCLI {
         }
         guard !(seen.contains("--wait") && seen.contains("--wait-seconds")) else {throw AgentFailure("invalid_arguments","Choose one wait option.")}
         if wait>0 && !command.modifies && command != .job && command != .cancel {throw AgentFailure("invalid_arguments","This command has no job to wait for.")}
-        try request.validate();return Invocation(request:request,waitSeconds:wait)
+        try request.validate();return Invocation(request:request,waitSeconds:wait,table:seen.contains("--table"))
     }
     static func exchange(_ request: AgentRequest) throws -> AgentResponse {
         let data=try JSONEncoder().encode(request)
@@ -121,6 +216,9 @@ enum AgentCLI {
         do {
             let invocation=try parse(args);requestID=invocation.request.id
             var response=try call(invocation.request)
+            if invocation.table && response.ok {
+                return (Data(try table(response.result,for:invocation.request.command).utf8),0)
+            }
             if invocation.waitSeconds>0,let job=response.result?.job,!job.terminal {
                 let deadline=Date().addingTimeInterval(Double(invocation.waitSeconds))
                 while Date()<deadline {
@@ -150,7 +248,7 @@ enum AgentCLI {
         } catch {return (AgentResponse.failure(error,id:requestID).encoded(),2)}
     }
     static func run(_ args: [String]) -> Never {
-        if args==["--help"] || args==["help"] {print(help);exit(0)}
+        if let text=helpText(args) {print(text);exit(0)}
         let (data,status)=execute(args);FileHandle.standardOutput.write(data);FileHandle.standardOutput.write(Data([10]));exit(status)
     }
 }

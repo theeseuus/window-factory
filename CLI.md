@@ -1,7 +1,7 @@
 # Window Factory CLI
 
-Version: 1.15
-Updated: 2026-12-13
+Version: 1.16
+Updated: 2026-12-15
 
 `scripts/window-factory` (or the installed binary with `--cli`) provides JSON access to the running app's layout, application, tiling and direct window operations.
 Only the explicit `show-applications` and `show-layouts` commands bring the main
@@ -10,6 +10,40 @@ register shortcuts, start a second controller or grant permissions. Establish ca
 request an adapter’s Automation permission if it has not already been granted.
 Window operations still need
 a logged-in macOS desktop session and the installed app's Accessibility access.
+
+## Find and resize a window
+
+Use `window-factory --help` to start. `window-factory geometry --help` lists every
+geometry name and default key even when the app is closed. From this checkout
+you can also read `man ./docs/window-factory.1`. The launcher alone does not
+install a system manual.
+
+With Agent access on, read the first two tables **one step at a time**. Replace
+example display `1` and Space `42` with the active IDs from `status`, then choose
+the exact window ID from `windows` in place of `7`. A Space ID can differ from
+the desktop number in the menu bar. Stop if the target is ambiguous.
+
+```fish
+window-factory status --table
+window-factory windows --display 1 --space 42 --table
+window-factory geometry --table
+```
+
+To cycle one window through eighths, choose **one** direction per operation.
+
+```fish
+window-factory window --action geometry --window 7 --display 1 --space 42 --geometry eighthsNext --wait
+window-factory window --action geometry --window 7 --display 1 --space 42 --geometry eighthsPrevious --wait
+```
+
+Look for `result.job.status` equal to `succeeded` and check `result.job.tools.windowID`
+and `result.job.tools.frame`. Recheck `windows` if needed. Each new request advances
+the cycle. If waiting times out, poll the job instead of repeating the command.
+
+Build 85 adds the help topics, `geometry` query and optional `--table` rendering
+for `status`, `windows` and `geometry`. Omit `--table` for structured JSON and
+full frame precision. Errors remain JSON. Build 84 already accepts the example
+mutations and the `status` and `windows` queries without `--table`.
 
 ## Enable or disable
 
@@ -31,7 +65,8 @@ limit, short transport timeouts and at most eight connected clients.
 | Command | Result |
 | --- | --- |
 | `status` | App instance ID, access state, Accessibility state, busy flag, active ordinary desktop/display IDs and visible frames |
-| `capabilities` | Supported command names, `result.windowActions` and current status |
+| `capabilities` | Supported command names, `result.windowActions`, `result.geometryCommands` and current status |
+| `geometry` | `result.geometryShortcuts` lists `name`, `title`, `defaultShortcut` and configured `shortcut`. `result.geometryShortcutsEnabled` reports the Settings toggle |
 | `show-applications` | Show Applications in the shared window and return status |
 | `show-layouts` | Show Layouts in the shared window and return status |
 | `layouts` | Saved recipes and `result.layoutShortcuts` with `name`, `chord` and `active` for assigned layouts |
@@ -99,11 +134,52 @@ On success, `result.job.tools` includes `sourceSpace`, `destinationSpace`,
 `windowID`, `display`, `followed` and the final active `space`. On failure,
 inspect the current window inventory and move diagnostics before retrying.
 
-`--help` lists action flags. Window geometry names are `sizeNext`, `sizePrevious`,
-`positionNext`, `positionPrevious`, `halvesNext`, `halvesPrevious`, `thirdsNext`,
-`thirdsPrevious`, `quartersNext`, `quartersPrevious`, `eighthsNext`,
-`eighthsPrevious`, `centeredHalf`, `restoreFrame`, `centerHorizontally`, `narrower`,
-`wider`, `maximize`, `minimize`. Manual geometry floats a tiled window as usual.
+## Geometry and shortcut parity
+
+All 19 geometry commands use the same operations as the keyboard. The CLI
+targets an exact eligible window on the active desktop. The keyboard targets
+the focused window. Both float a tiled window before manual placement.
+Remapping or disabling the hotkeys leaves the CLI names unchanged.
+
+Use the exact case-sensitive name after `--geometry`. ⌃ Control, ⌥ Option,
+⇧ Shift, ⌘ Command, ↩ Return. On a keyboard mapped to hold Tab for ⌃⌥⌘,
+Tab+8 runs `eighthsNext` and Tab+Shift+8 runs `eighthsPrevious` by default.
+
+| Name | Default | Action |
+| --- | --- | --- |
+| `sizeNext` | `⌃⌥⌘ −` | Next size |
+| `sizePrevious` | `⌃⌥⇧⌘ −` | Previous size |
+| `positionNext` | `⌃⌥⌘ =` | Next position |
+| `positionPrevious` | `⌃⌥⇧⌘ =` | Previous position |
+| `halvesNext` | `⌃⌥⌘ 2` | Next half |
+| `halvesPrevious` | `⌃⌥⇧⌘ 2` | Previous half |
+| `thirdsNext` | `⌃⌥⌘ 3` | Next third |
+| `thirdsPrevious` | `⌃⌥⇧⌘ 3` | Previous third |
+| `quartersNext` | `⌃⌥⌘ 4` | Next quarter |
+| `quartersPrevious` | `⌃⌥⇧⌘ 4` | Previous quarter |
+| `eighthsNext` | `⌃⌥⌘ 8` | Next eighth |
+| `eighthsPrevious` | `⌃⌥⇧⌘ 8` | Previous eighth |
+| `centeredHalf` | `⌃⌥⌘ ↑` | Save frame and centre at half width |
+| `restoreFrame` | `⌃⌥⌘ ↓` | Restore saved frame or use fallback |
+| `centerHorizontally` | `⌃⌥⌘ ↩` | Centre without resizing |
+| `narrower` | `⌃⌥⌘ [` | Narrower |
+| `wider` | `⌃⌥⌘ ]` | Wider |
+| `maximize` | `⌃⌥⇧⌘ ↩` | Maximize |
+| `minimize` | `⌃⌥⌘ D` | Minimize |
+
+An eighth is one cell of a 4 × 2 grid. A fresh forward cycle starts at
+top left and proceeds clockwise. Reverse starts at bottom left. Halves,
+thirds, quarters and eighths share a per-window position index. `eighth`,
+`one-eighth` and `oneEighth` lack a direction and return `invalid_geometry`
+before dispatch.
+
+## Other shortcut actions
+
+`window --action focus` takes the exact target ID. Directional focus and the
+interactive switcher have no direct CLI equivalents. Use `app-open` for
+activation and `new-window` for reviewed creation. App hide toggling and
+System Commands are outside this interface.
+
 Stash is explicit/idempotent rather than a toggle; `status.stashedWindowIDs`
 identifies saved stashes for `restore-stash` even if offscreen.
 
@@ -181,8 +257,9 @@ completed side effects; `sideEffectsPossible` is deliberately conservative.
 
 The CLI exits 0 for a successful query/accepted request or a completed successful
 job, 1 for a rejected request or a partial/failed/cancelled/wait-expired job, and
-2 for local argument/transport failures. Command results are one JSON object on
-stdout. Help is plain text. No raw requests or window inventories are logged.
+2 for local argument/transport failures. By default, stdout carries one JSON
+object. Help and successful `--table` views use plain text. No raw requests or
+window inventories are logged.
 
 Each invocation creates a request UUID. `--request-id UUID` makes it explicit:
 identical modifying requests return the same job in the same app session;
@@ -208,7 +285,9 @@ The agent test suite uses the real socket transport and an injected operation
 backend in temporary private directories. It covers permissions, duplicate
 listeners, disabled access, argument/context/instance validation, request IDs,
 busy rejection, structured receipts/partial results, capture replacement,
-cancellation and disabling access mid-job. It does not move desktop windows or
+cancellation and disabling access mid-job. It checks all geometry names against
+the keyboard definitions, this reference and the help output, then routes each
+through a fixture job. It does not move desktop windows or
 claim live app creation compatibility. Installed-app read-only and layout pilots
 are scoped separately in [architecture and evidence](docs/architecture.md).
 

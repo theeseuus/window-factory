@@ -1,0 +1,67 @@
+.Dd December 15, 2026
+.Dt WINDOW-FACTORY 1
+.Os
+.Sh NAME
+.Nm window-factory
+.Nd inspect desktops and control windows through the running Window Factory app
+.Sh SYNOPSIS
+.Nm
+.Fl Fl help
+.Nm
+.Cm status | geometry
+.Op Fl Fl table
+.Nm
+.Cm windows
+.Fl Fl display Ar display
+.Fl Fl space Ar space
+.Op Fl Fl table
+.Nm
+.Cm window
+.Fl Fl action Ar action
+.Fl Fl window Ar id
+.Fl Fl display Ar display
+.Fl Fl space Ar space
+.Op Fl Fl geometry Ar command
+.Op Fl Fl direction Ar direction
+.Op Fl Fl wait
+.Sh DESCRIPTION
+Use Settings > General to enable Agent access for same-user processes.
+Window operations also need Accessibility.
+Run
+.Nm
+.Cm geometry Fl Fl help
+for all case-sensitive geometry names and default shortcuts offline.
+Use
+.Nm
+.Cm geometry Fl Fl table
+for current bindings.
+Without the table option, queries return JSON.
+.Pp
+Use
+.Nm
+.Cm window Fl Fl help
+for exact-window actions and
+.Nm
+.Fl Fl help
+for layouts, application launching, tiling and job control.
+.Sh EXIT STATUS
+Zero indicates a successful request.
+Without waiting, a job may still be in progress.
+One indicates an unsuccessful response or job.
+Two indicates a local validation or communication error.
+.Sh EXAMPLES
+Obtain the active display and Space IDs, then the intended window ID.
+Replace 1, 42 and 7 with those IDs before acting.
+.Bd -literal -offset indent
+window-factory status --table
+window-factory windows --display 1 --space 42 --table
+window-factory window --action geometry --window 7 \e
+  --display 1 --space 42 --geometry eighthsNext --wait
+.Ed
+.Pp
+The default Control-Option-Command-8 cycles clockwise through a four by two
+grid.
+Add Shift for
+.Cm eighthsPrevious .
+Check result.job.status for succeeded and result.job.tools.frame for placement.
+If waiting times out, query the job ID before retrying.

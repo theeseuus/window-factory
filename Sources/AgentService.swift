@@ -69,8 +69,12 @@ final class AgentService {
             case .status: payload.status=status()
             case .capabilities:
                 payload.windowActions = AgentRequest.windowActions
+                payload.geometryCommands = GeometryCommand.allCases.map(\.rawValue)
                 payload.commands = AgentCommand.allCases.filter{$0 != .improvementDispatch}.map(\.rawValue)
                 payload.status = status()
+            case .geometry:
+                payload.geometryShortcuts = AgentGeometryShortcut.list { preferences.shortcuts.chord($0) }
+                payload.geometryShortcutsEnabled = preferences.geometryEnabled
             case .showApplications, .showLayouts:
                 let section: LibraryWindow.Section = decoded.command == .showApplications ? .applications : .layouts
                 guard !busy, ShortcutRecorder.current?.isRecording != true, library.canNavigate else {

@@ -1,7 +1,7 @@
 # Window Factory
 
-Version: 1.15
-Updated: 2026-12-13
+Version: 1.16
+Updated: 2026-12-15
 
 <img src="Resources/WindowFactory.icon/Assets/WindowFactory.png" width="128" alt="Window Factory six-pane app icon">
 
@@ -79,6 +79,11 @@ module, this app’s integration and the visible agent handoff. [Usage and short
 search/order/Space preview, direct controls and tiling. [CLI.md](CLI.md) describes
 agent commands and the Settings access toggle. [App adapters](docs/app-adapters.md)
 is the procedure for adding reviewed window-creation support.
+
+For agent window control, start with [Find and resize a window](CLI.md#find-and-resize-a-window).
+Run `window-factory geometry --help` for the full keyboard mapping or
+`window-factory geometry --table` for your configured keys. The same `--table`
+option on `status` and `windows` gives a short Terminal view. JSON remains the default.
 
 ## Boundaries and compatibility
 

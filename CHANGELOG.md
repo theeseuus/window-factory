@@ -1,5 +1,15 @@
 # Source baseline
 
+## 2026-12-15 — CLI discovery, build 85
+
+- Put finding a window, targeting it and checking the result first in help.
+  Move the detailed improvement commands to `improvements --help`.
+- List all 19 geometry names in capabilities and show their default keys in
+  offline help. The read-only `geometry` command reports configured bindings.
+  Invalid geometry requests explain the one-eighth cycle and point to help.
+- Add optional `--table` output for status, windows and geometry, plus a
+  reference manual in the source tree.
+
 ## 2026-12-13 — Layout editing and Send, build 84
 
 - Rename layouts and record local Establish shortcuts inline. Keep row order

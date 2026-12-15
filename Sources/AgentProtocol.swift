@@ -2,7 +2,7 @@ import Foundation
 
 enum AgentCommand: String, Codable, CaseIterable {
   case status, capabilities, layouts, windows, capture, restore, establish, job, cancel
-  case apps
+  case apps, geometry
   case showApplications = "show-applications"
   case showLayouts = "show-layouts"
   case improvements
@@ -224,7 +224,7 @@ struct AgentRequest: Codable, Equatable {
       else { throw AgentFailure("invalid_window", "Supply a window ID and supported action.") }
       if action == "geometry" {
         guard let geometry, GeometryCommand(rawValue: geometry) != nil else {
-          throw AgentFailure("invalid_geometry", "Supply a supported geometry command.")
+          throw AgentFailure.invalidGeometry
         }
       } else if geometry != nil {
         throw AgentFailure("invalid_geometry", "Geometry applies only to its action.")
@@ -287,6 +287,10 @@ struct AgentRequest: Codable, Equatable {
   }
 }
 struct AgentFailure: Error, LocalizedError, Codable {
+  static let invalidGeometry = AgentFailure(
+    "invalid_geometry",
+    "Use an exact, case-sensitive --geometry name. For one-eighth use eighthsNext or eighthsPrevious. Run window-factory geometry --help for all names and shortcuts."
+  )
   let code: String, message: String
   init(_ code: String, _ message: String) {
     self.code = code
@@ -325,11 +329,25 @@ struct AgentJob: Codable {
   var sideEffectsPossible = false
   var terminal: Bool { status != "running" }
 }
+struct AgentGeometryShortcut: Codable {
+  let name: String, title: String, defaultShortcut: String, shortcut: String
+
+  static func list(chord: (ShortcutDefinition) -> ShortcutChord) -> [Self] {
+    ShortcutDefinition.all.filter { $0.group == .geometry }.map { definition in
+      let command = GeometryShortcut.all[Int(definition.index)].command
+      return Self(name: command.rawValue, title: definition.title,
+                  defaultShortcut: definition.standard.label, shortcut: chord(definition).label)
+    }
+  }
+}
 struct AgentPayload: Codable {
   var tools: AgentToolResult?
   var status: AgentStatus?
   var commands: [String]?
   var windowActions: [String]?
+  var geometryCommands: [String]?
+  var geometryShortcuts: [AgentGeometryShortcut]?
+  var geometryShortcutsEnabled: Bool?
   var layoutShortcuts: [LayoutShortcutInfo]?
   var layouts: [Recipe]?
   var windows: [AgentWindow]?

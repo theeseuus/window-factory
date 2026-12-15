@@ -51,6 +51,7 @@ import Darwin
             throw FactoryError("Fixture job did not finish.")
         }
         check(await call(AgentRequest(command:.status)).code=="agent_disabled","disabled router rejects requests")
+        check(await call(AgentRequest(command:.geometry)).code=="agent_disabled","configured bindings require Agent access")
         check(await call(AgentRequest(command:.showLayouts)).code=="agent_disabled","view commands respect Agent access")
         try service.setEnabled(true)
         check(service.enabled && preferences.agentAccessEnabled,"enabling starts endpoint and saves preference")
@@ -143,7 +144,7 @@ import Darwin
         try await ImprovementTests.run(service:service,root:root)
         try await ImprovementDispatchTests.run(service:service,root:root)
         try await ImprovementHandoffTests.run(service:service,root:root)
-        var toolDispatches=0
+        var toolDispatches=0, dispatchedGeometry:[String]=[]
         service.stashedWindowIDs={ [71] }
         check(await call(AgentRequest(command:.status)).result?.status?.lastSpaceMove == nil,"status has no move diagnostic until an attempt exists")
         let moveTrace=SpaceMoveDiagnostics(direction:1,invocation:"fixture")
@@ -157,6 +158,7 @@ import Darwin
             AgentToolResult(message:request.command.rawValue)
         },mutate:{request in
             toolDispatches+=1
+            if let name=request.geometry { dispatchedGeometry.append(name) }
             try await Task.sleep(for:.milliseconds(35))
             return AgentToolResult(windowID:request.windowID,message:request.command.rawValue)
         })
@@ -173,7 +175,8 @@ import Darwin
         }
         for command in [AgentCommand.appOpen,.newWindow] {var value=request(command);value.bundleID="local.fixture";toolRequests.append(value)}
         var tile=request(.tiling);tile.action="options";tile.gap=12;toolRequests.append(tile)
-        var win=request(.window);win.action="geometry";win.windowID=7;win.geometry="centeredHalf";toolRequests.append(win)
+        let geometry = try await geometryChecks(service,preferences,check)
+        toolRequests += geometry
         var rename=request(.layoutRename,name:"Fixture");rename.newName="Renamed";toolRequests.append(rename)
         var deletion=request(.layoutDelete,name:"Fixture");deletion.confirm=true;toolRequests.append(deletion)
         var ordering=request(.layoutOrder);ordering.names=["Fixture"];toolRequests.append(ordering)
@@ -186,8 +189,11 @@ import Darwin
             let finish=try await completed(start.result!.job!.id)
             check(finish.status=="succeeded" && finish.tools?.message==value.command.rawValue && toolDispatches==before+1,"tool receipt is terminal and dispatch occurs once")
         }
+        check(dispatchedGeometry == GeometryShortcut.all.map{$0.command.rawValue},"every keyboard geometry reaches the tool once and in order")
         let contextFlags=["--display","1","--space","42"]
         let invalidToolArgs:[[String]]=[
+            ["geometry","--wait"], ["geometry","--table","--table"], ["geometry"]+contextFlags,
+            ["window","--action","focus","--window","7","--table"]+contextFlags,
             ["window","--action","send-space","--window","7"]+contextFlags,
             ["window","--action","send-space","--window","7","--direction","0"]+contextFlags,
             ["app-open","--bundle-id","bad/path"]+contextFlags,
@@ -240,5 +246,75 @@ import Darwin
         do {_ = try AgentSocket.address(String(repeating:"x",count:200));check(false,"long path accepted")} catch {check(true,"overlong Unix socket path rejected")}
         check(!library.window.isVisible,"all command tests leave app UI hidden")
         print("native agent CLI: \(assertions) assertions passed; fixture-only operations, no desktop changes or global hotkeys")
+    }
+}
+
+extension AgentTests {
+    @MainActor static func geometryChecks(_ service: AgentService, _ preferences: FactoryPreferences,
+                                         _ check: (Bool,String) -> Void) async throws -> [AgentRequest] {
+        func read(_ args: [String]) async throws -> AgentResponse {
+            let request = try AgentCLI.parse(args).request
+            let response = await service.handle(try JSONEncoder().encode(request))
+            return try AgentResponse.decode(response.encoded())
+        }
+        let capabilities = try await read(["capabilities"]).result
+        let names = GeometryShortcut.all.map { $0.command.rawValue }
+        check(capabilities?.commands?.contains("geometry") == true && capabilities?.geometryCommands == names,
+              "machine discovery matches keyboard commands")
+        let docs = try String(contentsOf:URL(fileURLWithPath:CommandLine.arguments[1])
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("CLI.md"), encoding:.utf8)
+        let prefix = ["window","--action","geometry","--window","7","--display","1","--space","42"]
+        let listing = try await read(["geometry"]).result?.geometryShortcuts ?? []
+        check(listing.map(\.name) == names,"configured list matches default order")
+        var requests:[AgentRequest]=[]
+        for (binding,row) in zip(GeometryShortcut.all,listing) {
+            let chord = ShortcutChord(key:binding.keyCode,modifiers:binding.modifiers,name:binding.key).label
+            check(row.title == binding.command.title && row.defaultShortcut == chord && row.shortcut == chord,
+                  "default chord and title for \(row.name)")
+            check(docs.contains("| `\(row.name)` | `\(chord)` |"),"documented key for \(row.name)")
+            let invocation = try AgentCLI.parse(prefix+["--geometry",row.name,"--wait"])
+            check(invocation.request.geometry == row.name && invocation.waitSeconds == 60,"parsed \(row.name)")
+            requests.append(invocation.request)
+        }
+        for args in [["--help"],["geometry","--help"],["window","--help"],["help","geometry"],["window","--action","geometry","--help"]] {
+            let help=AgentCLI.helpText(args) ?? ""
+            check(help.contains(AgentCLI.example) && listing.allSatisfy { row in
+                help.split(separator:"\n").contains { $0.hasPrefix(row.name+" ") && $0.contains(row.defaultShortcut) }
+            },"discoverable names, default keys and example")
+        }
+        for line in AgentCLI.example.split(separator:"\n") {
+            let args=line.split(separator:" ").dropFirst().map(String.init)
+            let example=try AgentCLI.parse(args)
+            check(docs.contains(line.trimmingCharacters(in:.whitespaces)),"guide matches executable example")
+            if example.request.command == .window {
+                check(example.request.geometry=="eighthsNext" && example.request.windowID==7 && example.waitSeconds==60,"one-eighth example")
+            } else {
+                let reply=try await read(args)
+                let (data,exit)=AgentCLI.execute(args,call:{_ in reply})
+                let text=String(decoding:data,as:UTF8.self)
+                check(exit==0 && text.contains(example.request.command == .windows ? "7\t0,0  1000×800" : "1\t42\t"),"compact desktop and window IDs")
+            }
+        }
+        for suffix in [[],["--geometry"],["--geometry","--wait"]] + ["eighth","one-eighth","oneEighth","unknown"].map({["--geometry",$0,"--wait"]}) {
+            let (data,exit)=AgentCLI.execute(prefix+suffix,call:{_ in fatalError("invalid geometry dispatched")})
+            let reply=try AgentResponse.decode(data)
+            let message=reply.error?.message ?? ""
+            check(exit==2 && !reply.ok && reply.code=="invalid_geometry" &&
+                  ["eighthsNext","eighthsPrevious","geometry --help"].allSatisfy(message.contains),"actionable geometry error")
+        }
+        let saved=preferences.geometryEnabled
+        defer { preferences.geometryEnabled=saved }
+        try preferences.shortcuts.save(["geometry.eighthsNext":ShortcutChord(key:105,modifiers:0,name:"F13")])
+        for enabled in [false,true] {
+            preferences.geometryEnabled=enabled
+            let reply=try await read(["geometry"])
+            let row=reply.result?.geometryShortcuts?.first{$0.name=="eighthsNext"}
+            check(row?.shortcut=="F13" && row?.defaultShortcut=="⌃⌥⌘ 8" && reply.result?.geometryShortcutsEnabled==enabled,"configured and default bindings are distinct")
+            let (data,exit)=AgentCLI.execute(["geometry","--table"],call:{_ in reply})
+            let text=String(decoding:data,as:UTF8.self)
+            check(exit==0 && text.contains("F13") && text.contains(enabled ? "shortcuts on" : "shortcuts off"),"compact configured shortcuts")
+        }
+        try preferences.shortcuts.save([:])
+        return requests
     }
 }

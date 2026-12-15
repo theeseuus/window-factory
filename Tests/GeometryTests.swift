@@ -25,6 +25,18 @@ struct GeometryCase: Decodable { let command: GeometryCommand; let frame,screen,
         check(DirectGeometry.adjustWidth(Frame(x:500,y:50,w:1190,h:500),in:screen,direction:1).w == 1200,"Width bounded by screen")
         check(DirectGeometry.legacySlots(.halvesNext)?.count == 2 && DirectGeometry.legacySlots(.thirdsNext)?.count == 3,"Legacy halves and thirds")
         check(DirectGeometry.legacySlots(.eighthsNext)?.last == Frame(x:0,y:0.5,w:0.25,h:0.5),"Eighth clockwise perimeter")
+        for command in [GeometryCommand.eighthsNext,.eighthsPrevious] {
+            let slots = DirectGeometry.legacySlots(command)!
+            var current: Int?
+            for step in 0...8 {
+                let i = DirectGeometry.nextIndex(current,count:slots.count,reverse:command.reverse)
+                let index = command == .eighthsNext ? step % 8 : 7 - step % 8
+                let column = index < 4 ? index : 7-index
+                let expected = Frame(x:100+Double(column)*300,y:index < 4 ? 40 : 440,w:300,h:400)
+                check(DirectGeometry.absolute(slots[i],screen)==expected,"Eighth grid, direction and wrap")
+                current=i
+            }
+        }
         print("native geometry: \(assertions) assertions passed, including \(cases.count) comparisons against existing Lua geometry")
     }
 }
