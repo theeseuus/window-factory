@@ -1,7 +1,7 @@
 # Usage and shortcuts
 
-Version: 1.16
-Updated: 2026-12-13
+Version: 1.17
+Updated: 2026-12-15
 
 The library captures app identities and normalized window geometry. It does not
 capture window titles, URLs, document paths or application contents. Restore uses
@@ -43,7 +43,6 @@ group.
 | Stash | Hyper+S stash/restore; restore saved stashes before quitting. |
 | Switcher | Hyper+W opens/closes; arrows navigate windows/desktop groups, Return/Enter selects, Escape cancels. |
 | Accordion | Hyper+Shift+S, with the anchor frontmost. |
-| Spaces | Hyper+Left/Right moves and follows the focused window. Hyper+Shift+Left/Right sends it and leaves you here. Control+Left/Right remains available for desktop navigation. |
 
 Applications search, app launching, New Codex Window and Tiling controls have
 configurable optional bindings. Personal assigned bindings are not universal
@@ -136,27 +135,19 @@ another shortcut owner before recording the same chord here. System actions are
 not exposed through Agent access. Sleep is tested only through injected effects;
 a live sleep/wake check is owner-controlled.
 
-## Sending a window
+## Moving windows between desktops
 
-With Tab mapped to Hyper, press **Tab+Shift+Left** or **Tab+Shift+Right** to
-send the focused window to the previous or next ordinary desktop on its display.
-The commands skip fullscreen Spaces and stop at either end. Send verifies the
-window arrived and the source desktop stayed active. It requests no desktop
-switch or focus on the destination. Edit either shortcut under Settings →
-Shortcuts → Spaces. If a default is taken, the existing shortcut keeps priority.
+Open Mission Control and drag the window onto the destination desktop thumbnail.
+Select the original desktop to stay there or the destination to follow the window.
 
-## Partial Space moves
+Build 86 removes Send and Move and Follow on all macOS versions. On macOS 27.3,
+WindowManager rejected the operation used by both commands. Window Factory no
+longer reserves Hyper+Left/Right or Hyper+Shift+Left/Right. With Tab mapped to
+Hyper, these are Tab+Left/Right and Tab+Shift+Left/Right. Old movement bindings
+are ignored. You can assign the keys to other commands in Settings.
 
-Movement, following the destination and restoring focus are separately verified.
-A failure can leave a window moved even when the desktop did not follow. Before
-retrying, check where the window actually is. Agent access can read the latest
-structured report through `status`; see [the diagnostic contract](../CLI.md#space-move-diagnostics).
-The report contains no document contents or typed characters. During a move,
-matching move shortcuts do not interrupt the active operation or queue repeats.
-Other observed keys and pointer presses still cancel. A session-wide keyboard
-count alone does not stop an already-dispatched move when event observation is
-available; desktop and exact-window verification remain required. This is shared
-by the keyboard and agent CLI paths.
+Control+Left/Right remains reserved for desktop navigation. The desktop badge
+and the switcher's desktop groups remain available.
 
 ## Startup
 

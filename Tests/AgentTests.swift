@@ -146,14 +146,6 @@ import Darwin
         try await ImprovementHandoffTests.run(service:service,root:root)
         var toolDispatches=0, dispatchedGeometry:[String]=[]
         service.stashedWindowIDs={ [71] }
-        check(await call(AgentRequest(command:.status)).result?.status?.lastSpaceMove == nil,"status has no move diagnostic until an attempt exists")
-        let moveTrace=SpaceMoveDiagnostics(direction:1,invocation:"fixture")
-        moveTrace.report.moveDispatched=true;moveTrace.mark("membership");moveTrace.report.failedCheck="new_input";moveTrace.finish("failed",detail:"Fixture new input")
-        service.spaceMoveDiagnostic={moveTrace.report}
-        let moveStatus=await call(AgentRequest(command:.status))
-        let wireStatus=try AgentResponse.decode(moveStatus.encoded())
-        check(wireStatus.result?.status?.lastSpaceMove?.attemptID == moveTrace.report.attemptID && wireStatus.result?.status?.lastSpaceMove?.followDispatched == false,"CLI status exposes the exact structured partial-move report")
-
         service.connectTools(query:{request in
             AgentToolResult(message:request.command.rawValue)
         },mutate:{request in
@@ -167,11 +159,20 @@ import Darwin
             let answer=await call(AgentRequest(command:command))
             check(answer.ok && answer.result?.tools?.message==command.rawValue,"read-only tool query routes without opening UI")
         }
-        check(await call(AgentRequest(command:.capabilities)).result?.windowActions?.contains("send-space") == true,"send is discoverable")
+        let actions = await call(AgentRequest(command:.capabilities)).result?.windowActions
+        check(actions == ["geometry","focus","stash","restore-stash","accordion"],"only supported window actions are advertised")
+        for retired in ["send-space","move-space"] {
+            check(!AgentCLI.windowHelp.contains(retired),"retired actions are absent from help")
+            var old=request(.window);old.action=retired;old.windowID=7
+            do {
+                _ = try AgentRequest.decode(JSONEncoder().encode(old))
+                check(false,"retired action accepted")
+            } catch let error as AgentFailure { check(error.code == "invalid_window","old wire action rejected") }
+        }
         var toolRequests:[AgentRequest]=[]
-        for direction in [-1,1] {
-            var send=request(.window);send.action="send-space";send.windowID=7;send.direction=direction
-            toolRequests.append(send)
+        for action in ["focus","stash","restore-stash","accordion"] {
+            var value=request(.window);value.action=action;value.windowID=7
+            toolRequests.append(value)
         }
         for command in [AgentCommand.appOpen,.newWindow] {var value=request(command);value.bundleID="local.fixture";toolRequests.append(value)}
         var tile=request(.tiling);tile.action="options";tile.gap=12;toolRequests.append(tile)
@@ -195,7 +196,8 @@ import Darwin
             ["geometry","--wait"], ["geometry","--table","--table"], ["geometry"]+contextFlags,
             ["window","--action","focus","--window","7","--table"]+contextFlags,
             ["window","--action","send-space","--window","7"]+contextFlags,
-            ["window","--action","send-space","--window","7","--direction","0"]+contextFlags,
+            ["window","--action","send-space","--window","7","--direction","1"]+contextFlags,
+            ["window","--action","move-space","--window","7","--direction","-1"]+contextFlags,
             ["app-open","--bundle-id","bad/path"]+contextFlags,
             ["window","--action","geometry","--window","7","--geometry","unknown"]+contextFlags,
             ["window","--action","focus","--window","7","--direction","1"]+contextFlags,

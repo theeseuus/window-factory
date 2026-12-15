@@ -207,7 +207,7 @@ import AppKit
         check(settings.window.frame.height<=(NSScreen.main?.visibleFrame.height ?? 2000),"Settings fits usable display height")
         try ShortcutValidation.validate([:])
         let definitions = ShortcutDefinition.all
-        check(definitions.count == 31 && Set(definitions.map(\.id)).count == 31,"all 31 commands have stable distinct IDs")
+        check(definitions.count == 29 && Set(definitions.map(\.id)).count == 29,"all 29 commands have stable distinct IDs")
         for (index,geometry) in GeometryShortcut.all.enumerated() {
             check(definitions[index].standard.key == geometry.keyCode && definitions[index].standard.modifiers == geometry.modifiers,"geometry defaults match working controls")
         }
@@ -640,8 +640,8 @@ import AppKit
         defer { prefs.layoutOrder = priorOrder }
         prefs.layoutOrder = ["C","B","A"]
         let keys = LayoutShortcuts(defaults:defaults,store:prefs.shortcuts,live:false)
-        let send = OptionalCommandShortcut(command:.sendRight,defaults:defaults,store:prefs.shortcuts,live:false,others:{ [] })
-        keys.others = { send.reserved }
+        let reserved = ShortcutChord(key:6,modifiers:ShortcutChord.hyper,name:"Z")
+        keys.others = { [ShortcutAssignment(title:"Existing shortcut",chord:reserved)] }
         let ui = LibraryWindow(store:store,registry:registry,preview:false,preferences:prefs)
         defer { ui.stop() }
         ui.layoutKeys = keys
@@ -651,7 +651,7 @@ import AppKit
         try keys.set(chord,for:"B")
         var invoked: [String] = []
         keys.establish = { invoked.append($0) }
-        for (value,name) in [(chord,"C"),(send.definition.standard,"B"),(ShortcutDefinition.all[0].standard,"B")] {
+        for (value,name) in [(chord,"C"),(reserved,"B"),(ShortcutDefinition.all[0].standard,"B")] {
             do { try keys.set(value,for:name);check(false,"clashes must fail") }
             catch { check(keys.info.count == 1 && keys.chord("B") == chord,"conflict retains shortcut") }
         }

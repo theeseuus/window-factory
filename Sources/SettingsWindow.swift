@@ -49,10 +49,6 @@ final class FactoryPreferences {
         get { defaults.bool(forKey:"nativeStashEnabled") }
         set { defaults.set(newValue,forKey:"nativeStashEnabled") }
     }
-    var spaceMoveEnabled: Bool {
-        get { defaults.bool(forKey:"nativeSpaceMoveEnabled") }
-        set { defaults.set(newValue,forKey:"nativeSpaceMoveEnabled") }
-    }
     var accordionEnabled: Bool {
         get { defaults.bool(forKey:"nativeAccordionEnabled") }
         set { defaults.set(newValue,forKey:"nativeAccordionEnabled") }
@@ -164,7 +160,6 @@ final class SettingsWindow: NSObject,NSWindowDelegate {
     weak var agent: AgentService?
     weak var launcher: LauncherControls?
     weak var spaceIndicator: SpaceIndicator?
-    weak var spaceMove: DirectSpaceMoveControls?
     weak var accordion: DirectAccordionControls?
     weak var switcher: DirectSwitcherControls?
     weak var stash: DirectStashControls?
@@ -279,7 +274,7 @@ final class SettingsWindow: NSObject,NSWindowDelegate {
         return page
     }
     private func groupEnabled(_ group: ShortcutGroup) -> Bool {
-        switch group { case .geometry:geometry?.active == true; case .focus:focus?.active == true; case .stash:stash?.active == true; case .switcher:switcher?.active == true; case .accordion:accordion?.active == true; case .spaces:spaceMove?.active == true; case .library:launcher?.active == true; case .system:systemCommands?.active == true }
+        switch group { case .geometry:geometry?.active == true; case .focus:focus?.active == true; case .stash:stash?.active == true; case .switcher:switcher?.active == true; case .accordion:accordion?.active == true; case .library:launcher?.active == true; case .system:systemCommands?.active == true }
     }
     private func changeGroup(_ group: ShortcutGroup,enabled: Bool) {
         do {
@@ -289,7 +284,6 @@ final class SettingsWindow: NSObject,NSWindowDelegate {
             case .stash: if enabled { try stash?.enable() } else { stash?.disable() }
             case .switcher: if enabled { try switcher?.enable() } else { switcher?.disable() }
             case .accordion: if enabled { try accordion?.enable() } else { accordion?.disable() }
-            case .spaces: if enabled { try spaceMove?.enable() } else { spaceMove?.disable() }
             case .library: if enabled { try launcher?.enable() } else { launcher?.disable() }
             case .system: try systemCommands?.setEnabled(enabled)
             }
@@ -320,7 +314,7 @@ final class SettingsWindow: NSObject,NSWindowDelegate {
     @objc private func showFolder() { if FileManager.default.fileExists(atPath:store.url.path) { NSWorkspace.shared.activateFileViewerSelecting([store.url]) } }
     @objc private func showDiagnostics() {
         let alert = NSAlert(); alert.messageText = "Window Factory Diagnostics"
-        alert.informativeText = [preferences.shortcuts.loadError,launcher?.lastResult,spaceIndicator?.lastResult,geometry?.lastResult,focus?.lastResult,stash?.lastResult,switcher?.lastResult,accordion?.lastResult,spaceMove?.lastResult].compactMap{$0}.joined(separator:"\n")
+        alert.informativeText = [preferences.shortcuts.loadError,launcher?.lastResult,spaceIndicator?.lastResult,geometry?.lastResult,focus?.lastResult,stash?.lastResult,switcher?.lastResult,accordion?.lastResult].compactMap{$0}.joined(separator:"\n")
         alert.addButton(withTitle:"Close"); alert.addButton(withTitle:"Copy")
         if alert.runModal() == .alertSecondButtonReturn { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(alert.informativeText,forType:.string) }
     }

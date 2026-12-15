@@ -10,7 +10,6 @@ final class ShortcutReferenceWindow: NSObject {
     var systemCommands: SystemCommands?
     weak var launcher: LauncherControls?
     weak var spaceIndicator: SpaceIndicator?
-    weak var spaceMove: DirectSpaceMoveControls?
     weak var accordion: DirectAccordionControls?
     weak var geometry: DirectWindowControls?
     weak var focus: DirectFocusControls?
@@ -48,7 +47,7 @@ final class ShortcutReferenceWindow: NSObject {
     weak var layoutKeys: LayoutShortcuts?
     var applications: ApplicationLauncher?
     func refresh() {
-        let states: [ShortcutGroup:Bool] = [.geometry:geometry?.active == true,.focus:focus?.active == true,.stash:stash?.active == true,.switcher:switcher?.active == true,.accordion:accordion?.active == true,.spaces:spaceMove?.active == true,.library:launcher?.active == true,.system:systemCommands?.active == true]
+        let states: [ShortcutGroup:Bool] = [.geometry:geometry?.active == true,.focus:focus?.active == true,.stash:stash?.active == true,.switcher:switcher?.active == true,.accordion:accordion?.active == true,.library:launcher?.active == true,.system:systemCommands?.active == true]
         func row(_ modifiers: String,_ key: String,_ action: String) -> String {
             "\t"+modifiers+"\t"+key+"\t"+action
         }

@@ -2,11 +2,11 @@ import AppKit
 
 @MainActor
 final class AgentDirectWindows {
-    let geometry: DirectWindowControls,stash: DirectStashControls,move: DirectSpaceMoveControls,accordion: DirectAccordionControls
-    init(geometry: DirectWindowControls,stash: DirectStashControls,move: DirectSpaceMoveControls,accordion: DirectAccordionControls){self.geometry=geometry;self.stash=stash;self.move=move;self.accordion=accordion}
+    let geometry: DirectWindowControls,stash: DirectStashControls,accordion: DirectAccordionControls
+    init(geometry: DirectWindowControls,stash: DirectStashControls,accordion: DirectAccordionControls){self.geometry=geometry;self.stash=stash;self.accordion=accordion}
     private func focus(_ window: LiveWindow,_ context: Context) async throws {
         let origin=NSWorkspace.shared.frontmostApplication?.processIdentifier
-        try await SpaceMovement.restoreFocus(check:{
+        try await WindowFocus.confirm(check:{
             try window.eligible(in:context)
             let front=NSWorkspace.shared.frontmostApplication?.processIdentifier
             guard front==origin || front==window.pid else{throw AgentFailure("focus_changed","User focus changed; explicit focus operation stopped.")}
@@ -30,13 +30,6 @@ final class AgentDirectWindows {
         switch action {
         case "geometry":try await geometry.forAgent(GeometryCommand(rawValue:request.geometry!)!,window:window,context:context)
         case "focus":try await focus(window,context)
-        case "move-space", "send-space":
-            let follow = action == "move-space"
-            try await focus(window,context)
-            let destination=try await move.forAgent(request.direction!,id:id,context:context,follow:follow)
-            return AgentToolResult(display:context.display,space:follow ? destination : context.space,
-                sourceSpace:context.space,destinationSpace:destination,followed:follow,windowID:id,
-                message:follow ? "Moved, followed and focused on desktop ID \(destination)." : "Sent window and stayed on the original desktop.")
         case "accordion":try await focus(window,context);try await accordion.forAgent(id:id,context:context)
         default:throw AgentFailure("invalid_action","Unknown window operation.")
         }

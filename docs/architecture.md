@@ -1,14 +1,14 @@
 # Architecture and evidence
 
-Version: 1.1
-Updated: 2026-11-01
+Version: 1.2
+Updated: 2026-12-15
 
 Core.swift and Store.swift own recipe validation, normalized geometry, matching
 and atomic catalog recovery. Operations and MacServices own bounded layout
 application, cancellation and observation. Resources/adapters.json owns exact app
 creation routes. The AppKit windows display and dispatch those operations.
 
-Direct geometry/focus/stash/switcher/accordion/Space controllers remain independent
+The geometry, focus, stash, switcher and accordion controllers remain independent
 owners. TilingController owns one explicit desktop/display tree and an injected
 backend; manual controls interact through float/park/reconcile events. AgentService
 serializes requests and jobs, while AgentTools/AgentDirectWindows reuse the same

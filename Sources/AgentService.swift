@@ -16,7 +16,6 @@ final class AgentService {
     private var activeJob: UUID?
     var improvementOperation: (@MainActor (AgentRequest) async throws -> AgentToolResult)?
     var stashedWindowIDs: ()->[UInt32] = {[]}
-    var spaceMoveDiagnostic: ()->SpaceMoveDiagnosticReport? = {nil}
     var extraBusy: ()->Bool = { false }
     var changed: (()->Void)?
     private(set) var enabled = false
@@ -56,7 +55,7 @@ final class AgentService {
             selectedLayout:visible && library.section == .layouts ? library.selected?.name : nil,
             selectedBundleID:bundle.flatMap { AgentTools.allowsApp($0) ? $0 : nil },
             layoutCommandSelected:apps?.layoutCommandSelected == true)
-        return AgentStatus(instanceID:instanceID,agentAccess:enabled,accessibility:backend.accessibility(),busy:busy,desktops:backend.desktops(),stashedWindowIDs:stashedWindowIDs(),lastSpaceMove:spaceMoveDiagnostic(),mainWindow:main)
+        return AgentStatus(instanceID:instanceID,agentAccess:enabled,accessibility:backend.accessibility(),busy:busy,desktops:backend.desktops(),stashedWindowIDs:stashedWindowIDs(),mainWindow:main)
     }
     func handle(_ data: Data) async -> AgentResponse {
         var request: AgentRequest?

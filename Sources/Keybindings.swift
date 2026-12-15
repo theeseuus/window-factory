@@ -28,13 +28,13 @@ struct ShortcutChord: Codable,Equatable,Hashable {
     }
 }
 enum ShortcutGroup: String,CaseIterable,Codable {
-    case geometry,focus,stash,switcher,accordion,spaces,library,system
+    case geometry,focus,stash,switcher,accordion,library,system
     var title: String {
-        switch self { case .geometry:"Geometry"; case .focus:"Focus"; case .stash:"Stash"; case .switcher:"Switcher"; case .accordion:"Accordion"; case .spaces:"Spaces"; case .library:"Library"; case .system:"System Commands" }
+        switch self { case .geometry:"Geometry"; case .focus:"Focus"; case .stash:"Stash"; case .switcher:"Switcher"; case .accordion:"Accordion"; case .library:"Library"; case .system:"System Commands" }
     }
     var signature: UInt32 {
         let value: String
-        switch self { case .geometry:value="WFGC"; case .focus:value="WFFC"; case .stash:value="WFST"; case .switcher:value="WFSW"; case .accordion:value="WFAC"; case .spaces:value="WFSM"; case .library:value="WFLA"; case .system:value="WFSY" }
+        switch self { case .geometry:value="WFGC"; case .focus:value="WFFC"; case .stash:value="WFST"; case .switcher:value="WFSW"; case .accordion:value="WFAC"; case .library:value="WFLA"; case .system:value="WFSY" }
         return value.utf8.reduce(UInt32(0)){($0<<8)|UInt32($1)}
     }
 }
@@ -47,7 +47,7 @@ struct ShortcutDefinition {
         let others: [(ShortcutGroup,[String],[UInt32])] = [
             (.focus,["Focus left","Focus down","Focus up","Focus right"],[4,38,40,37]),
             (.stash,["Stash / restore"],[1]),(.switcher,["Open / close switcher","Previous window"],[13,13]),
-            (.accordion,["Accordion"],[1]),(.spaces,["Move and follow left","Move and follow right"],[123,124]),
+            (.accordion,["Accordion"],[1]),
             (.library,["Open / close library","Open / close Keyboard Shortcuts"],[15,44])]
         return geometry+others.flatMap { group,titles,keys in
             keys.enumerated().map { index,key in
@@ -105,7 +105,11 @@ final class KeybindingStore {
             do {
                 let envelope = try JSONDecoder().decode(ShortcutEnvelope.self,from:data)
                 guard envelope.version == 1 else { throw FactoryError("Unknown shortcut format.") }
-                try ShortcutValidation.validate(envelope.overrides); overrides = envelope.overrides
+                // Build 85 and earlier stored Move and Follow in the shared envelope.
+                // Ignore only its retired IDs, so valid custom bindings still load.
+                let current = envelope.overrides.filter { $0.key != "spaces.0" && $0.key != "spaces.1" }
+                try ShortcutValidation.validate(current)
+                overrides = current
             } catch { loadError = "Saved shortcuts could not be read. Defaults are active." }
         }
     }

@@ -41,7 +41,7 @@ enum AgentCommand: String, Codable, CaseIterable {
   var modifies: Bool { layoutOperation || toolMutation }
 }
 struct AgentRequest: Codable, Equatable {
-  static let windowActions = ["geometry", "focus", "stash", "restore-stash", "move-space", "send-space", "accordion"]
+  static let windowActions = ["geometry", "focus", "stash", "restore-stash", "accordion"]
   var version = 1
   var id = UUID()
   var command: AgentCommand
@@ -52,7 +52,7 @@ struct AgentRequest: Codable, Equatable {
   var replace = false
   var instanceID: UUID?
   var bundleID: String?, action: String?, geometry: String?, axis: String?, newName: String?
-  var windowID: UInt32?, direction: Int?, splitID: UUID?, ratio: Double?, gap: Double?,
+  var windowID: UInt32?, splitID: UUID?, ratio: Double?, gap: Double?,
     margin: Double?
   var names: [String]?, catalog: Catalog?, confirm: Bool?
   var improvementID: UUID?, text: String?, context: String?, state: String?, note: String?
@@ -91,7 +91,6 @@ struct AgentRequest: Codable, Equatable {
     if axis != nil { supplied.insert("axis") }
     if newName != nil { supplied.insert("newName") }
     if windowID != nil { supplied.insert("windowID") }
-    if direction != nil { supplied.insert("direction") }
     if splitID != nil { supplied.insert("splitID") }
     if ratio != nil { supplied.insert("ratio") }
     if gap != nil { supplied.insert("gap") }
@@ -218,7 +217,7 @@ struct AgentRequest: Codable, Equatable {
         }
       }
     case .window:
-      allowed = ["action", "windowID", "geometry", "direction"]
+      allowed = ["action", "windowID", "geometry"]
       guard let windowID, windowID > 0, let action,
         Self.windowActions.contains(action)
       else { throw AgentFailure("invalid_window", "Supply a window ID and supported action.") }
@@ -228,13 +227,6 @@ struct AgentRequest: Codable, Equatable {
         }
       } else if geometry != nil {
         throw AgentFailure("invalid_geometry", "Geometry applies only to its action.")
-      }
-      if action == "move-space" || action == "send-space" {
-        guard direction == -1 || direction == 1 else {
-          throw AgentFailure("invalid_direction", "Use direction -1 or 1.")
-        }
-      } else if direction != nil {
-        throw AgentFailure("invalid_direction", "Direction applies only to move-space and send-space.")
       }
     case .layoutRename:
       allowed = ["newName"]
@@ -271,7 +263,7 @@ struct AgentRequest: Codable, Equatable {
     }
     let allowed: Set<String> = [
       "version", "id", "command", "name", "display", "space", "jobID", "replace", "instanceID",
-      "bundleID", "action", "geometry", "axis", "newName", "windowID", "direction", "splitID",
+      "bundleID", "action", "geometry", "axis", "newName", "windowID", "splitID",
       "ratio", "gap", "margin", "names", "catalog", "confirm",
       "improvementID", "text", "context", "state", "note", "revision", "targetBuild", "offset", "repository", "codexProjectID", "destinationRepository", "handoffID", "threadID",
     ]
@@ -314,7 +306,6 @@ struct AgentStatus: Codable {
   let instanceID: UUID, agentAccess: Bool, accessibility: Bool, busy: Bool
   let desktops: [AgentDesktop]
   var stashedWindowIDs: [UInt32]?
-  var lastSpaceMove: SpaceMoveDiagnosticReport? = nil
   var mainWindow: AgentMainWindow?
 }
 struct AgentJob: Codable {
@@ -411,6 +402,5 @@ struct AgentToolResult: Codable {
   var improvementRoute: ImprovementRouteDiagnostic?
   var improvement: Improvement?, improvements: [ImprovementSummary]?, improvementCount: Int?
   var display: UInt32?, space: UInt64?
-  var sourceSpace: UInt64?, destinationSpace: UInt64?, followed: Bool?
   var windowID: UInt32?, pid: Int32?, frame: Frame?, message: String?
 }

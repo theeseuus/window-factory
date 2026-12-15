@@ -7,11 +7,10 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
     var systemCommands: SystemCommands?
     var tilingShortcut: OptionalCommandShortcut?
     var layoutKeys: LayoutShortcuts?
-    private var sendKeys: [OptionalCommandShortcut] = []
     private func reservations(except command: OptionalCommand? = nil, apps: Bool = true,
                               layouts: Bool = true, system: Bool = true) -> [ShortcutAssignment] {
         var list = apps ? applications?.reservedShortcuts ?? [] : []
-        let keys = [newWindowShortcut,tilingShortcut].compactMap { $0 } + sendKeys
+        let keys = [newWindowShortcut,tilingShortcut].compactMap { $0 }
         list += keys.filter { $0.command != command }.flatMap(\.reserved)
         if system { list += systemCommands?.reserved ?? [] }
         if layouts { list += layoutKeys?.reserved ?? [] }
@@ -33,7 +32,6 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
     private var backgroundLaunch = false
     func applicationWillFinishLaunching(_ notification: Notification) { backgroundLaunch = LauncherControls.isBackgroundLaunch(NSAppleEventManager.shared().currentAppleEvent) }
     var spaceIndicator: SpaceIndicator?
-    var spaceMove: DirectSpaceMoveControls?
     var accordion: DirectAccordionControls?
     var switcher: DirectSwitcherControls?
     var stash: DirectStashControls?
@@ -88,13 +86,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
             let system = preview ? nil : SystemCommands(preferences:preferences,store:preferences.shortcuts,
                 others:{ [weak self] in self?.reservations(system:false) ?? [] })
             systemCommands = system
-            for command in [OptionalCommand.sendLeft,.sendRight] {
-                guard let key = commandKey(command) else { continue }
-                key.action = { [weak self] in self?.spaceMove?.run(command == .sendLeft ? -1 : 1, follow:false) }
-                key.changed = { [weak self] in self?.shortcutReference?.refresh() }
-                sendKeys.append(key)
-            }
-            let optionalKeys = [creationKey,tilingKey].compactMap{$0} + (system?.shortcuts ?? []) + sendKeys
+            let optionalKeys = [creationKey,tilingKey].compactMap{$0} + (system?.shortcuts ?? [])
             creationKey?.action = { [weak self] in self?.newCodexWindow(nil) }
             tilingKey?.action = { [weak self] in self?.showTiling(nil) }
             appLauncher.additionalShortcuts = { [weak self] in self?.reservations(apps:false) ?? [] }
@@ -158,7 +150,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
                 indicator.systemMenu = { [weak system] in system?.makeMenu() ?? NSMenu() }
                 settings?.spaceIndicator = indicator; shortcutReference?.spaceIndicator = indicator; indicator.restorePreference()
                 let controls = DirectWindowControls(preferences:preferences); geometry = controls
-                controls.workspaceBusy = { [weak self] in self?.library?.task != nil || self?.library?.frozen != nil || self?.spaceMove?.isMoving == true }
+                controls.workspaceBusy = { [weak self] in self?.library?.task != nil || self?.library?.frozen != nil }
                 controls.changed = { [weak self] in self?.settings?.refresh(); self?.shortcutReference?.refresh() }
                 settings?.geometry = controls
                 controls.restorePreference()
@@ -175,7 +167,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
                 switcherControls.changed = { [weak self] in self?.settings?.refresh(); self?.shortcutReference?.refresh(); self?.spaceIndicator?.scheduleRefresh() }
                 settings?.switcher = switcherControls; switcherControls.restorePreference()
                 let pickerOrWorkspaceBusy: () -> Bool = { [weak self] in
-                    self?.library?.task != nil || self?.library?.frozen != nil || self?.switcher?.isOpen == true || self?.spaceMove?.isMoving == true
+                    self?.library?.task != nil || self?.library?.frozen != nil || self?.switcher?.isOpen == true
                 }
                 controls.workspaceBusy = pickerOrWorkspaceBusy
                 focusControls.workspaceBusy = pickerOrWorkspaceBusy
@@ -185,34 +177,27 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
                 accordionControls.changed = { [weak self] in self?.settings?.refresh(); self?.shortcutReference?.refresh() }
                 settings?.accordion = accordionControls; shortcutReference?.accordion = accordionControls
                 accordionControls.restorePreference()
-                let spaceControls = DirectSpaceMoveControls(preferences:preferences); spaceMove = spaceControls
-                spaceControls.sendKeys = sendKeys
-                spaceControls.workspaceBusy = { [weak self] in self?.library?.task != nil || self?.library?.frozen != nil || self?.switcher?.isOpen == true }
-                spaceControls.changed = { [weak self] in self?.settings?.refresh(); self?.shortcutReference?.refresh(); self?.spaceIndicator?.scheduleRefresh() }
-                settings?.spaceMove = spaceControls; shortcutReference?.spaceMove = spaceControls
-                spaceControls.restorePreference()
                 shortcutReference?.switcher = switcherControls
                 shortcutReference?.geometry = controls; shortcutReference?.focus = focusControls; shortcutReference?.stash = stashControls
             }
             if !preview,let library {
-                let feature=TilingFeature(library:library,geometry:geometry,stash:stash,accordion:accordion,spaceMove:spaceMove,switcher:switcher);tiling=feature
+                let feature=TilingFeature(library:library,geometry:geometry,stash:stash,accordion:accordion,switcher:switcher);tiling=feature
                 settings?.addTiling(feature.settings.view)
                 spaceIndicator?.openTiling = {[weak feature] in feature?.toggle()}
                 spaceIndicator?.tilingChord = { [weak tilingKey] in tilingKey?.chord }
                 let creator=NewWindowAction(adapters:library.coordinator.adapters,backend:.live(library.coordinator.services));newWindow=creator
-                creator.blocked = { [weak self] in self?.library?.task != nil || self?.library?.frozen != nil || self?.tiling?.controller.isBusy == true || self?.geometry?.isBusy == true || self?.stash?.isBusy == true || self?.accordion?.isBusy == true || self?.spaceMove?.isMoving == true || self?.switcher?.isOpen == true || ShortcutRecorder.current?.isRecording == true }
+                creator.blocked = { [weak self] in self?.library?.task != nil || self?.library?.frozen != nil || self?.tiling?.controller.isBusy == true || self?.geometry?.isBusy == true || self?.stash?.isBusy == true || self?.accordion?.isBusy == true || self?.switcher?.isOpen == true || ShortcutRecorder.current?.isRecording == true }
                 creator.changed = { [weak self,weak creator] in guard let creator,!creator.isBusy else{return};self?.newWindowHUD.show(creator.lastResult) }
                 spaceIndicator?.newCodexWindow = { [weak self] in self?.newCodexWindow(nil) }
                 spaceIndicator?.newCodexChord = { [weak creationKey] in creationKey?.chord }
                 spaceIndicator?.newCodexAvailable = { [weak creator] in creator?.available("com.openai.codex") == true }
                 let service=AgentService(preferences:preferences,library:library);agent=service;settings?.agent=service
                 service.improvementOperation = { try await dispatcher.handle($0) }
-                service.extraBusy = { [weak self] in self?.geometry?.isBusy == true || self?.focus?.isBusy == true || self?.stash?.isBusy == true || self?.accordion?.isBusy == true || self?.spaceMove?.isMoving == true || self?.switcher?.isOpen == true || self?.tiling?.controller.isBusy == true || self?.newWindow?.isBusy == true || self?.applications?.isLaunching == true || self?.systemCommands?.isBusy == true }
+                service.extraBusy = { [weak self] in self?.geometry?.isBusy == true || self?.focus?.isBusy == true || self?.stash?.isBusy == true || self?.accordion?.isBusy == true || self?.switcher?.isOpen == true || self?.tiling?.controller.isBusy == true || self?.newWindow?.isBusy == true || self?.applications?.isLaunching == true || self?.systemCommands?.isBusy == true }
                 library.shortcutBlocked = { [weak service] in service?.extraBusy() != false }
                 let tools=AgentTools(library:library,apps:appLauncher,creation:creator,tiling:feature.controller);agentTools=tools
-                let direct=AgentDirectWindows(geometry:geometry!,stash:stash!,move:spaceMove!,accordion:accordion!);agentWindows=direct
+                let direct=AgentDirectWindows(geometry:geometry!,stash:stash!,accordion:accordion!);agentWindows=direct
                 tools.windowOperation={ [weak direct] request,context,window in guard let direct else{throw AgentFailure("unavailable","Window owners unavailable.")};return try await direct.perform(request,context:context,window:window)}
-                service.spaceMoveDiagnostic = {[weak self] in self?.spaceMove?.lastDiagnostic}
                 service.stashedWindowIDs = {[weak stash] in stash?.agentStashes() ?? []}
                 service.connectTools(query:{[weak tools] in guard let tools else{throw AgentFailure("unavailable","Tools unavailable.")};return try await tools.query($0)},mutate:{[weak tools] in guard let tools else{throw AgentFailure("unavailable","Tools unavailable.")};return try await tools.mutate($0)})
                 service.changed = { [weak self] in self?.settings?.refresh();self?.tiling?.controller.schedule() }
@@ -290,7 +275,6 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
         if stash?.active == true { try? stash?.enable() }
         if switcher?.active == true { try? switcher?.enable() }
         if accordion?.active == true { try? accordion?.enable() }
-        if spaceMove?.active == true { try? spaceMove?.enable() }
         if launcher?.active == true { try? launcher?.enable() }
         settings?.refresh(); shortcutReference?.refresh()
     }
@@ -328,7 +312,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate {
         library?.show();return true
     }
     func applicationDidBecomeActive(_ notification: Notification) { library?.updateButtons(); launcher?.refreshLoginState(); settings?.refresh() }
-    func applicationWillTerminate(_ notification: Notification) { layoutKeys?.setEnabled(false); improvementDispatcher?.stop(); systemCommands?.stop(); tilingShortcut?.stop();newWindowShortcut?.stop();newWindow?.stop();newWindowHUD.stop();tiling?.stop();applications?.stop();agent?.stop(); launcher?.stop(); spaceIndicator?.stop(); spaceMove?.stop(); accordion?.stop(); switcher?.stop(); stash?.stop(); shortcutReference?.stop(); focus?.stop(); geometry?.stop(); library?.stop(); settings?.stop() }
+    func applicationWillTerminate(_ notification: Notification) { layoutKeys?.setEnabled(false); improvementDispatcher?.stop(); systemCommands?.stop(); tilingShortcut?.stop();newWindowShortcut?.stop();newWindow?.stop();newWindowHUD.stop();tiling?.stop();applications?.stop();agent?.stop(); launcher?.stop(); spaceIndicator?.stop(); accordion?.stop(); switcher?.stop(); stash?.stop(); shortcutReference?.stop(); focus?.stop(); geometry?.stop(); library?.stop(); settings?.stop() }
 }
 
 @main

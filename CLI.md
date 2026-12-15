@@ -1,6 +1,6 @@
 # Window Factory CLI
 
-Version: 1.16
+Version: 1.17
 Updated: 2026-12-15
 
 `scripts/window-factory` (or the installed binary with `--cli`) provides JSON access to the running app's layout, application, tiling and direct window operations.
@@ -102,7 +102,7 @@ They never toggle the window closed, launch an app or apply a layout. They retur
 `busy` during an operation, capture naming, shortcut recording or a modal dialog.
 Use `apps`, `layouts`, `app-open`, `restore` or `establish` for headless work.
 
-## Extended controls (build 46)
+## Extended controls
 
 The command set now includes the following operations. Mutations use the same
 tracked jobs, request-ID deduplication, access gate and busy protection as layouts.
@@ -115,7 +115,7 @@ They require explicit active display/Space IDs, including catalog mutations.
 | `new-window --bundle-id ID` | One reviewed adapter creation on the requested current desktop; app must already be running |
 | `tiling-status` | Session target/state, selected/tiled/floating/parked IDs, split UUIDs/ratios, options, exclusions and undo availability |
 | `tiling --action ACTION` | Enable/disable, pause/resume, select, float/rejoin, split edit, balance/swap, restore previous positions and gap/margin/axis options |
-| `window --action ACTION --window ID` | Exact-window geometry, focus, stash/restore, adjacent-Space move-and-follow or send, and accordion |
+| `window --action ACTION --window ID` | Exact-window actions `geometry`, `focus`, `stash`, `restore-stash` and `accordion` |
 | `layout-rename --name NAME --new-name NAME` | Rename and retain the row position and its shortcut |
 | `layout-delete --name NAME --confirm` | Delete the layout and release its binding. The previous catalog preserves the recipe |
 | `layout-order --names-json JSON` | Every current layout name exactly once |
@@ -126,13 +126,12 @@ A layout shortcut establishes the named layout. Agents use the existing
 `establish` command directly. Binding changes stay in the app. Catalog exports
 omit bindings. An inline edit blocks competing mutations until it finishes.
 
-Both `window --action send-space` and `window --action move-space` require
-`--window ID --display ID --space ID` and `--direction -1` (left) or
-`--direction 1` (right). They focus and verify the exact source window first.
-Send leaves the original desktop active. Move follows and restores focus.
-On success, `result.job.tools` includes `sourceSpace`, `destinationSpace`,
-`windowID`, `display`, `followed` and the final active `space`. On failure,
-inspect the current window inventory and move diagnostics before retrying.
+**Upgrading from build 85 or earlier.** Build 86 removes `send-space`,
+`move-space`, `--direction` and the optional `status.lastSpaceMove` report.
+macOS 27.3 rejected the window relocation these actions relied on. Check
+`capabilities` → `result.windowActions` before dispatching an action. Requests
+for retired actions fail before a window is focused or moved. Desktop IDs
+are still required for exact window targeting.
 
 ## Geometry and shortcut parity
 
@@ -290,58 +289,6 @@ the keyboard definitions, this reference and the help output, then routes each
 through a fixture job. It does not move desktop windows or
 claim live app creation compatibility. Installed-app read-only and layout pilots
 are scoped separately in [architecture and evidence](docs/architecture.md).
-
-## Space-move diagnostics
-
-After a Send or Move and Follow attempt, `status` and `capabilities` include an optional
-`result.status.lastSpaceMove` report. It is absent before the first attempt and
-resets when the app restarts. It describes the latest shortcut or agent attempt;
-a later move replaces it. Rejected busy CLI jobs do not replace the active report.
-
-The `followRequested` flag distinguishes the two commands even when a move fails before dispatch.
-The report identifies the app by bundle ID/version and the exact window/process,
-display and Space IDs. It includes phase timings, move/follow dispatch results,
-last observed membership/visibility, focus-request statuses and observations,
-input-counter deltas (key down, left/right/other mouse down), ignored repeat-move
-requests and the final outcome/detail. `failedCheck` categorizes input,
-eligibility, topology or pre-move focus guards where available. A phase tells
-where the operation stopped, not the underlying app-specific cause.
-
-Report schema 2 also includes `inputObserverAvailable`, up to eight `inputEvents`
-with elapsed milliseconds, source PID, Quartz source-state ID, move-shortcut
-classification and autorepeat, plus `unattributedKeyboardDelta`. PID zero or a
-source-state value alone does not identify physical hardware or prove which
-remapper generated an event. Resolve a live nonzero PID separately if needed.
-No key codes, typed characters or modifier values are retained.
-
-Report schema 3 adds optional `eligibilityFailure` for a `window_eligibility`
-stop. Its `check` identifies the first failed condition: `workspaceAvailable`,
-`appIdentity`, `appVisible`, `windowIdentity`, `standardWindow`, `notMinimized`
-or `notFullscreen`. Native window-ID and AX attribute reads include `axStatus`;
-the ID read also includes `observedWindowID`, and boolean reads include
-`observedBool` when available. A failed subrole read is distinguishable from a
-successful read that reports a nonstandard window. No raw subrole strings or
-extra desktop inventory are retained. Checks keep their existing order and stop
-at the first failure; the report does not resample or relax a failed guard.
-Optional minimized/fullscreen attributes retain the existing behavior when
-unavailable. This evidence identifies the stopping condition, not necessarily
-its underlying cause. Older reports cannot reveal that condition retroactively.
-
-A listen-only event tap exists only during each move, then is removed. It neither
-consumes nor synthesizes input. Pointer presses and observed non-move keys still
-cancel. Configured move shortcuts (including repeats) do not cancel the active
-move; they do not queue another move. Before dispatch, an unexplained key-count
-change still cancels. After dispatch, a counter-only keyboard change does not
-strand the window: follow and focus can finish while all existing exact-window,
-eligibility, topology, membership, desktop-context and pointer guards remain.
-If the event observer is unavailable or disabled, the original conservative
-keyboard-counter check remains in effect; no permission is requested by the CLI.
-The same policy applies to keyboard and agent requests.
-
-There is no disk history, background polling, window title or document path in
-the report. Inspect it before another move; do not blindly retry a failed move
-because its first stage may already have completed.
-
 
 ## Improvement requests and direct Codex connection
 

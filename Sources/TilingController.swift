@@ -96,11 +96,6 @@ final class TilingController {
       schedule()
     }
   }
-  func yieldForControl() {
-    guard enabled else { return }
-    invalidate()
-    schedule()
-  }
   private func invalidate() {
     replay = false
     serial += 1

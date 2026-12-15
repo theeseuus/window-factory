@@ -6,7 +6,7 @@ struct OptionalShortcutEnvelope: Codable {
 }
 
 enum OptionalCommand: String, CaseIterable {
-  case newCodexWindow, tilingControls, emoji, fileSearch, keyboardViewer, sleep, sendLeft, sendRight
+  case newCodexWindow, tilingControls, emoji, fileSearch, keyboardViewer, sleep
   var definition: ShortcutDefinition {
     switch self {
     case .newCodexWindow:
@@ -17,11 +17,6 @@ enum OptionalCommand: String, CaseIterable {
       return ShortcutDefinition(
         id: "tiling.controls", title: "Open / close Tiling controls", group: .library, index: 3,
         standard: ShortcutChord(key: 35, modifiers: ShortcutChord.hyper, name: "P"))
-    case .sendLeft, .sendRight:
-      let left = self == .sendLeft
-      return ShortcutDefinition(id:left ? "spaces.send-left" : "spaces.send-right",
-        title:left ? "Send to left desktop" : "Send to right desktop", group:.spaces,index:left ? 2 : 3,
-        standard:ShortcutChord(key:left ? 123 : 124,modifiers:ShortcutChord.hyper | ShortcutChord.shift,name:left ? "←" : "→"))
     case .emoji: return ShortcutDefinition(id:"system.emoji",title:"Emoji & Symbols",group:.system,index:0,standard:ShortcutChord(key:106,modifiers:0,name:"F16"))
     case .fileSearch: return ShortcutDefinition(id:"system.file-search",title:"Search Files",group:.system,index:1,standard:ShortcutChord(key:3,modifiers:ShortcutChord.control|ShortcutChord.option,name:"F"))
     case .keyboardViewer: return ShortcutDefinition(id:"system.keyboard-viewer",title:"Keyboard Viewer",group:.system,index:2,standard:ShortcutChord(key:40,modifiers:ShortcutChord.control|ShortcutChord.option,name:"K"))
@@ -32,14 +27,13 @@ enum OptionalCommand: String, CaseIterable {
     switch self {
     case .newCodexWindow: "codexNewWindowShortcut.v1"
     case .tilingControls: "tilingControlsShortcut.v1"
-    case .sendLeft, .sendRight: "spaceCommand.\(rawValue).v1"
     default: "systemCommand.\(rawValue).v1"
     }
   }
   var slot: UInt32 { UInt32(Self.allCases.firstIndex(of:self)!) + 65 }
 }
 
-// Independent registrations keep an unavailable new default from disabling existing controls.
+// Each optional command registers independently.
 @MainActor
 final class OptionalCommandShortcut {
   let command: OptionalCommand
@@ -76,13 +70,9 @@ final class OptionalCommandShortcut {
         self.error =
           "\(definition.title) shortcut could not be loaded: \(error.localizedDescription)"
       }
-    } else if let initial = defaultChord {
-      do { try validate(initial); chord = initial }
-      catch { self.error = error.localizedDescription }
     }
   }
-  var defaultChord: ShortcutChord? { definition.group == .spaces ? definition.standard : nil }
-  var canReset: Bool { chord != defaultChord || error != nil }
+  var canReset: Bool { chord != nil || error != nil }
   private func validate(_ chord: ShortcutChord) throws {
     try ShortcutValidation.validateLocalCommand(chord)
     try ShortcutValidation.validate(
@@ -108,12 +98,11 @@ final class OptionalCommandShortcut {
     }
     active = enabled && chord != nil
   }
-  func set(_ requested: ShortcutChord?) throws {
-    let value = requested ?? defaultChord
+  func set(_ value: ShortcutChord?) throws {
     let data: Data?
     if let value {
       try validate(value)
-      data = value == defaultChord ? nil : try JSONEncoder().encode(OptionalShortcutEnvelope(version: 1, chord: value))
+      data = try JSONEncoder().encode(OptionalShortcutEnvelope(version: 1, chord: value))
     } else {
       data = nil
     }
@@ -136,8 +125,6 @@ final class OptionalCommandShortcut {
       if chord != nil { error = nil }
       changed?()
     } catch {
-      // A failed Send default can be rebound while the rest of Spaces stays on.
-      if definition.group == .spaces { ownerEnabled = enabled }
       self.error = error.localizedDescription
       changed?()
       throw error

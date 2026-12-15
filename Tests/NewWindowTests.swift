@@ -194,36 +194,30 @@ struct NewWindowTests {
     check(
       text.string.contains("New Codex Window") && text.string.contains("\tY\tNew Codex Window"),
       "reference reads configured optional chord")
-    let blockedSend = OptionalCommandShortcut(command:.sendLeft,defaults:defaults,store:keys,live:false,
-      others:{ [ShortcutAssignment(title:"Existing",chord:OptionalCommand.sendLeft.definition.standard)] })
-    try blockedSend.setOwnerEnabled(true)
-    check(!blockedSend.active && blockedSend.chord == nil && blockedSend.error != nil,"existing binding wins over a Send default")
-    let sends = [OptionalCommand.sendLeft,.sendRight].map {
-      OptionalCommandShortcut(command:$0, defaults:defaults, store:keys, live:false, others:{ key.reserved })
+    check(!editor.groups.itemTitles.contains("Spaces"), "retired group absent from Settings")
+    for arrow: UInt32 in [123,124] {
+      for modifiers in [ShortcutChord.hyper, ShortcutChord.hyper | ShortcutChord.shift] {
+        let free = ShortcutChord(key:arrow,modifiers:modifiers,name:ShortcutChord.keyName(arrow))
+        try ShortcutValidation.validate(keys.overrides, additional: [ShortcutAssignment(title:"Reassigned",chord:free)])
+      }
     }
-    editor.optionalCommands = sends
-    editor.groups.selectItem(withTitle:"Spaces")
-    editor.groups.sendAction(editor.groups.action,to:editor.groups.target)
-    check(table.numberOfRows == 4,"Spaces lists move-and-follow and send in both directions")
-    check(sends.compactMap { $0.chord?.key } == [123,124] && sends.allSatisfy {
-      $0.chord?.modifiers == ShortcutChord.hyper | ShortcutChord.shift
-    },"send defaults use shifted Hyper arrows")
-    for send in sends { try send.setOwnerEnabled(true) }
     let layouts = LayoutShortcuts(defaults:defaults,store:keys,live:false)
     let layoutKey = ShortcutChord(key:7,modifiers:ShortcutChord.hyper,name:"X")
     try layouts.set(layoutKey,for:"Sample")
     layouts.setEnabled(true)
     ref.layoutKeys = layouts
-    ref.optionalCommands = sends
     ref.refresh()
-    check(text.string.contains("\t←\tSend to left desktop") && text.string.contains("\t→\tSend to right desktop")
-      && text.string.contains("\tX\tSample"),"reference includes send commands and layout bindings")
-    try sends[0].set(ShortcutChord(key:6,modifiers:ShortcutChord.hyper,name:"Z"))
-    check(sends[0].canReset,"custom send key can reset")
-    try sends[0].set(nil)
-    check(sends[0].chord == sends[0].definition.standard && !sends[0].canReset,"reset restores Send defaults")
-    for send in sends { try send.setOwnerEnabled(false) }
-    check(sends.allSatisfy { !$0.active },"Spaces toggle releases both send shortcuts")
+    check(!text.string.contains("SPACES  [") && !text.string.contains("Send to left desktop")
+      && !text.string.contains("Move and follow") && text.string.contains("\tX\tSample"),
+      "reference omits retired actions and keeps layout bindings")
+    let legacyBindings = ShortcutEnvelope(version:1, overrides:["spaces.0":layoutKey, "spaces.1":chosen, "library.0":chosen])
+    let encoded = try JSONEncoder().encode(legacyBindings)
+    defaults.set(encoded,forKey:"shortcutOverrides.v1")
+    let migrated = KeybindingStore(defaults:defaults)
+    check(migrated.loadError == nil && migrated.overrides == ["library.0":chosen],
+      "retired overrides cannot invalidate unrelated bindings")
+    check(defaults.data(forKey:"shortcutOverrides.v1") == encoded,"loading leaves original preferences untouched")
+    defaults.removeObject(forKey:"shortcutOverrides.v1")
     let hinted = WindowCreationMenus.dock(
       target: nil, open: NSSelectorFromString("open:"), create: NSSelectorFromString("create:"),
       available: true, chord: chosen)

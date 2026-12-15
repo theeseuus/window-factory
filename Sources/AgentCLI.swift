@@ -59,8 +59,7 @@ enum AgentCLI {
     """
     static let windowHelp = """
       window-factory window --action ACTION --window ID --display ID --space ID [--wait]
-        Actions: geometry (--geometry COMMAND), focus, stash, restore-stash,
-                 move-space (follow) or send-space (stay here) with --direction -1|1, accordion
+        Actions: geometry (--geometry COMMAND), focus, stash, restore-stash, accordion
     """
     static let help = """
     \(quickStart)
@@ -176,7 +175,6 @@ enum AgentCLI {
             case "--axis":request.axis=value
             case "--new-name":request.newName=value
             case "--window":guard let id=UInt32(value),id>0 else{throw AgentFailure("invalid_arguments","Invalid window ID.")};request.windowID=id
-            case "--direction":guard let n=Int(value) else{throw AgentFailure("invalid_arguments","Invalid direction.")};request.direction=n
             case "--split":guard let id=UUID(uuidString:value) else{throw AgentFailure("invalid_arguments","Invalid split ID.")};request.splitID=id
             case "--ratio":guard let n=Double(value) else{throw AgentFailure("invalid_arguments","Invalid ratio.")};request.ratio=n
             case "--gap":guard let n=Double(value) else{throw AgentFailure("invalid_arguments","Invalid gap.")};request.gap=n

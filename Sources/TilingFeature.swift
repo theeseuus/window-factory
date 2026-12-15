@@ -6,7 +6,7 @@ final class TilingFeature {
   let controller: TilingController, panel: TilingPanel, settings: TilingSettings
   init(
     library: LibraryWindow, geometry: DirectWindowControls?, stash: DirectStashControls?,
-    accordion: DirectAccordionControls?, spaceMove: DirectSpaceMoveControls?,
+    accordion: DirectAccordionControls?,
     switcher: DirectSwitcherControls?
   ) {
     let options = TilingOptions()
@@ -21,9 +21,9 @@ final class TilingFeature {
       settings?.refreshSession()
     }
     controller.externalBusy = {
-      [weak library, weak geometry, weak stash, weak accordion, weak spaceMove, weak switcher,weak controller] in
+      [weak library, weak geometry, weak stash, weak accordion, weak switcher,weak controller] in
       (library?.task != nil && controller?.agentOperation != true) || library?.frozen != nil || geometry?.isBusy == true
-        || stash?.isBusy == true || accordion?.isBusy == true || spaceMove?.isMoving == true
+        || stash?.isBusy == true || accordion?.isBusy == true
         || switcher?.isOpen == true || ShortcutRecorder.current?.isRecording == true
     }
     controller.parkedWindows = { [weak stash] in stash?.windowIDs ?? [] }
@@ -31,7 +31,6 @@ final class TilingFeature {
     stash?.tilingTransition = { [weak controller] in controller?.stashTransition($0, restoring: $1)
     }
     accordion?.willArrange = { [weak controller] in controller?.pause("Accordion paused tiling") }
-    spaceMove?.willMove = { [weak controller] in controller?.yieldForControl() }
     library.coordinator.willApply = { [weak controller] context in
       guard controller?.desktop?.display == context.display,
         controller?.desktop?.space == context.space
@@ -41,7 +40,6 @@ final class TilingFeature {
     // Resume one deferred reconciliation after a direct owner completes. No polling.
     let geometryChanged = geometry?.changed
     let stashChanged = stash?.changed
-    let moveChanged = spaceMove?.changed
     let switcherChanged = switcher?.changed
     geometry?.changed = { [weak controller] in
       geometryChanged?()
@@ -49,10 +47,6 @@ final class TilingFeature {
     }
     stash?.changed = { [weak controller] in
       stashChanged?()
-      controller?.schedule()
-    }
-    spaceMove?.changed = { [weak controller] in
-      moveChanged?()
       controller?.schedule()
     }
     switcher?.changed = { [weak controller] in

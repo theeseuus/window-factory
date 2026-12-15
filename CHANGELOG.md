@@ -1,5 +1,22 @@
 # Source baseline
 
+## 2026-12-15 — Retire cross-desktop window moves, build 86
+
+- Removed Send and Move and Follow from the app, Settings and Keyboard Shortcuts.
+  Hyper+Left/Right and Hyper+Shift+Left/Right are available for reassignment.
+  Existing overrides for other commands still load.
+- Removed the CLI actions `send-space` and `move-space`, the direction argument
+  and the last-move report. Desktop inventory, the menu-bar badge, window
+  switching and native desktop navigation are unchanged.
+- On macOS 27.3 (26C62), WindowManager rejected the relocation operation for
+  both keyboard and CLI requests. An isolated Mission Control experiment moved
+  disposable windows to the right, but could not reliably identify the return
+  drag target. No simulated-drag fallback ships. Use Mission Control manually.
+- Verified after a background restart on macOS 27.3 that all four released
+  shortcuts could be registered and immediately unregistered. CLI capabilities
+  listed the five remaining window actions. Layouts, layout shortcuts and all
+  19 geometry bindings matched the pre-update checks. Debut stayed running.
+
 ## 2026-12-15 — CLI discovery, build 85
 
 - Put finding a window, targeting it and checking the result first in help.

@@ -1,6 +1,6 @@
 # Window Factory
 
-Version: 1.16
+Version: 1.17
 Updated: 2026-12-15
 
 <img src="Resources/WindowFactory.icon/Assets/WindowFactory.png" width="128" alt="Window Factory six-pane app icon">
@@ -14,7 +14,6 @@ Spaces. Built with Swift, AppKit and a small Objective-C system bridge.
   missing ones where supported and verify their positions without duplicating them.
 - Use size/position cycles, directional focus, stash/restore, accordion and a
   desktop-grouped window switcher.
-- Move a window to an adjacent Space and follow it, or send it and stay here.
 - Click a layout name to rename it. Record a shortcut on its row to establish
   it on the current desktop.
 - Enable binary-tree tiling on the current desktop, resize splits, float/rejoin
@@ -87,7 +86,11 @@ option on `status` and `windows` gives a short Terminal view. JSON remains the d
 
 ## Boundaries and compatibility
 
-Space inventory, cross-Space focus and movement use private macOS capabilities.
+Build 86 retires Send and Move and Follow after macOS 27.3 rejected window
+relocation between Spaces. Use [Mission Control](docs/usage.md#moving-windows-between-desktops)
+to move a window. The four former shortcut combinations are free to reassign.
+
+Space inventory and cross-Space focus use private macOS capabilities.
 Availability checks and live verification matter; a successful API call alone is
 not proof that a window moved or focused. Unsupported contexts and interrupted
 operations report failures rather than silently selecting another target.
